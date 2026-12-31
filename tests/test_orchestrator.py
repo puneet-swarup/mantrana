@@ -365,3 +365,42 @@ def test_a_threaded_moderator_gets_the_delta_after_its_first_call(
     assert "Since your last turn" in second
     assert "[PROBLEM]:" not in second  # the thread already has it
     assert "ARCHITECT: a" in second  # the new entries are there
+
+
+def test_one_failing_close_does_not_leave_the_other_clients_open(
+    root: Path, config: CouncilConfig
+) -> None:
+    closed: list[str] = []
+
+    class AngryClient(FakeClient):
+        async def close(self) -> None:
+            raise RuntimeError("close failed")
+
+    class QuietClient(FakeClient):
+        async def close(self) -> None:
+            closed.append(self.name)
+
+    script = {
+        "moderator": ["<start>\n@ARCHITECT — design\n</start>", "<final>done</final>"],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    clients: dict[str, FakeClient] = {
+        "moderator": AngryClient("moderator", script["moderator"]),
+        "ARCHITECT": QuietClient("ARCHITECT", script["ARCHITECT"]),
+        "CRITIC": QuietClient("CRITIC", script["CRITIC"]),
+    }
+    asyncio.run(run_council("build a thing", config, root, clients))
+    assert closed == ["ARCHITECT", "CRITIC"]
+
+
+def test_two_sessions_in_the_same_second_get_different_directories(tmp_path: Path) -> None:
+    from mantrana.session import SessionWriter
+
+    a = SessionWriter(tmp_path, "build a thing")
+    b = SessionWriter(tmp_path, "build a thing")
+    assert a.dir != b.dir
+    a.write("MODERATOR", "one")
+    b.write("MODERATOR", "two")
+    assert "one" in a.md_path.read_text() and "two" not in a.md_path.read_text()
+    assert "two" in b.md_path.read_text() and "one" not in b.md_path.read_text()

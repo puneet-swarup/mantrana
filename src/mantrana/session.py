@@ -26,8 +26,21 @@ def _slug(text: str, limit: int = 40) -> str:
 class SessionWriter:
     def __init__(self, sessions_root: Path, problem: str, settings: dict[str, Any] | None = None):
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        self.dir = Path(sessions_root) / f"{stamp}-{_slug(problem)}"
-        self.dir.mkdir(parents=True, exist_ok=True)
+        base = f"{stamp}-{_slug(problem)}"
+        Path(sessions_root).mkdir(parents=True, exist_ok=True)
+        # Two runs in the same second must not share a transcript: take the
+        # first directory name that is free.
+        for attempt in range(1, 100):
+            name = base if attempt == 1 else f"{base}-{attempt}"
+            candidate = Path(sessions_root) / name
+            try:
+                candidate.mkdir(exist_ok=False)
+            except FileExistsError:
+                continue
+            self.dir = candidate
+            break
+        else:
+            raise RuntimeError(f"could not create a session directory under {sessions_root}")
         self.jsonl_path = self.dir / "transcript.jsonl"
         self.md_path = self.dir / "transcript.md"
         self.final_path = self.dir / "final.md"

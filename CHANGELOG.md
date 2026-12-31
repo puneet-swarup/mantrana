@@ -7,7 +7,7 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 ### Added
 - **Sessions on disk**: every run writes `sessions/<timestamp>-<slug>/` —
   `session.json`, `transcript.jsonl` and `transcript.md` appended as the run
-  goes, `final.md` at the end. `--sessions-dir` chooses the root.
+  goes, `final.md` on a completed run. `--sessions-dir` chooses the root.
 - **Chat threads**: `ForgeChatClient` keeps one `forge-agent --chat` process per
   role for the whole session; a role's first turn sends its mandate, the problem
   and the debate so far, later turns send only the entries since its last turn.

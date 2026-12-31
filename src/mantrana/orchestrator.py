@@ -2,6 +2,7 @@
 
 import re
 from collections.abc import Callable
+from contextlib import suppress
 from pathlib import Path
 
 from .agents import ChatAgent, ToolAgent
@@ -107,14 +108,17 @@ async def run_council(
     moderator_seen = 0
     moderator_turns = 0
 
-    def moderator_prompt(phase: str) -> str:
-        nonlocal moderator_seen, moderator_turns
+    def moderator_prompt(phase: str) -> tuple[str, int, int]:
+        """Return (prompt, seen_after, turns_after) — commit after the reply arrives."""
         if not moderator_threaded:
-            return build_moderator_prompt(config, root, log, phase)
+            return (
+                build_moderator_prompt(config, root, log, phase),
+                moderator_seen,
+                moderator_turns,
+            )
         entries = log.entries[moderator_seen:]
-        moderator_seen = len(log.entries)
+        next_seen = len(log.entries)
         first = moderator_turns == 0
-        moderator_turns += 1
         parts: list[str] = []
         if first:
             parts.append(config.read_prompt(root, config.moderator.prompt))
@@ -126,13 +130,14 @@ async def run_council(
             body = "\n".join(f"[{e.who}]: {e.text}" for e in entries) or "(nothing new)"
             parts.append(f"## Since your last turn\n{body}")
         parts.append(f"## Phase: {phase}")
-        return "\n\n".join(parts)
+        return "\n\n".join(parts), next_seen, moderator_turns + 1
 
     final: str | None = None
     try:
         # Turn 1 — bootstrap
-        mod_prompt = moderator_prompt("bootstrap")
+        mod_prompt, seen_after, turns_after = moderator_prompt("bootstrap")
         mod_reply = await moderator.query(mod_prompt)
+        moderator_seen, moderator_turns = seen_after, turns_after
         log.append("MODERATOR", mod_reply)
 
         targets = router.parse_start(mod_reply)
@@ -158,8 +163,9 @@ async def run_council(
                 if guidance:
                     log.append("HUMAN", guidance)
 
-            mod_prompt = moderator_prompt("route")
+            mod_prompt, seen_after, turns_after = moderator_prompt("route")
             mod_reply = await moderator.query(mod_prompt)
+            moderator_seen, moderator_turns = seen_after, turns_after
             log.append("MODERATOR", mod_reply)
 
             if router.is_final(mod_reply):
@@ -181,7 +187,7 @@ async def run_council(
             # Force final
             log.append("SYSTEM", "Round budget reached. Forcing synthesis.")
             force_prompt = (
-                moderator_prompt("force_final")
+                moderator_prompt("force_final")[0]
                 + "\n\nYou have exceeded the round budget. "
                 + "Synthesize the council's input now. "
                 + "Reply ONLY with <final>your synthesis</final>."
@@ -194,7 +200,9 @@ async def run_council(
         for client in clients.values():
             close = getattr(client, "close", None)
             if close is not None:
-                await close()
+                # One bad close must not leave the rest of the browsers open.
+                with suppress(Exception):
+                    await close()
 
     if writer is not None:
         writer.write_final(final)

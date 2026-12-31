@@ -30,8 +30,10 @@ sessions/<YYYYMMDD-HHMMSS>-<slug>/
   session.json        the problem and the run settings
 ```
 
-The writer is attached to the log (`Log.on_append`), so nothing can enter the
-debate without also being on disk. `tail -f transcript.md` is the live view.
+The writer is attached to the log (`Log.on_append`): every entry appended to the
+debate is on disk the moment it is appended. The pinned problem is in
+`session.json` and the transcript header; the role catalog is not written.
+`final.md` exists on a completed run. `tail -f transcript.md` is the live view.
 `--sessions-dir` chooses where the directory goes (default `./sessions`).
 
 ### 2. A role's chat thread is kept, not rebuilt
@@ -57,8 +59,8 @@ turns it off for CI or an unattended run.
 
 ### 4. The human can speak between rounds
 
-`python main.py --interactive` pauses after each round, prints the log so far
-and reads one line:
+`python main.py --interactive` pauses after each round and reads one line (the
+live view is `tail -f transcript.md`):
 
 - empty line → continue;
 - any text → appended to the log as `[HUMAN]: ...`, seen by the moderator and

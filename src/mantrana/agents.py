@@ -32,7 +32,7 @@ class ChatAgent:
 
     def build_prompt(self, log: Log, ask: str) -> str:
         if getattr(self.client, "threaded", False):
-            return self._thread_prompt(log, ask)
+            return self.thread_prompt(log, ask)[0]
         # The role catalog is moderator-only material: an agent gets the problem
         # and the debate, not the list of every role the council could invite.
         return (
@@ -43,16 +43,16 @@ class ChatAgent:
             f"Start with your role name, then a colon."
         )
 
-    def _thread_prompt(self, log: Log, ask: str) -> str:
+    def thread_prompt(self, log: Log, ask: str) -> tuple[str, int]:
         """A chat thread remembers its own turns: send only what is new.
 
         First turn: the mandate, the problem and the debate so far.
         Later turns: the entries added since this role last spoke, plus the ask.
+        Returns the prompt and the cursor to commit once the reply has arrived —
+        a failed turn must not swallow what it never delivered.
         """
-        entries = [e for e in log.entries[self.seen :] if e.who != "CATALOG"]
-        self.seen = len(log.entries)
+        entries = [e for e in log.entries[self.seen :] if e.who not in ("CATALOG", self.role)]
         first = self.turns == 0
-        self.turns += 1
 
         parts: list[str] = []
         if first:
@@ -66,9 +66,16 @@ class ChatAgent:
             f"Respond in under {self.config.max_words} words. "
             "Start with your role name, then a colon."
         )
-        return "\n\n".join(parts)
+        return "\n\n".join(parts), len(log.entries)
 
     async def respond(self, log: Log, ask: str) -> AgentResponse:
+        if getattr(self.client, "threaded", False):
+            prompt, next_seen = self.thread_prompt(log, ask)
+            text = await self.client.query(prompt)
+            # committed only after the query succeeded
+            self.seen = next_seen
+            self.turns += 1
+            return AgentResponse(role=self.role, text=text)
         prompt = self.build_prompt(log, ask)
         text = await self.client.query(prompt)
         return AgentResponse(role=self.role, text=text)

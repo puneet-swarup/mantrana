@@ -139,18 +139,124 @@ def test_thread_prompt_sends_the_delta_only() -> None:
     log.pin("PROBLEM", "the problem")
     log.append("MODERATOR", "first ask")
 
-    first = agent.build_prompt(log, "first ask")
+    async def go() -> None:
+        await agent.respond(log, "first ask")
+        log.append("ARCHITECT", "my first answer")
+        log.append("CRITIC", "a critique")
+        log.append("MODERATOR", "second ask")
+        await agent.respond(log, "second ask")
+
+    asyncio.run(go())
+    first, second = client.prompts
     assert "MANDATE" in first
     assert "the problem" in first
     assert "first ask" in first
     assert "THE CATALOG" not in first
 
-    log.append("ARCHITECT", "my first answer")
-    log.append("CRITIC", "a critique")
-    log.append("MODERATOR", "second ask")
-
-    second = agent.build_prompt(log, "second ask")
     assert "MANDATE" not in second  # already in the thread
     assert "first ask" not in second  # already seen
     assert "a critique" in second
     assert "second ask" in second
+    assert "my first answer" not in second  # the role's own reply is not re-sent
+
+
+def test_a_failed_turn_does_not_advance_the_cursor() -> None:
+    from mantrana.agents import ChatAgent
+    from mantrana.config import AgentConfig
+    from mantrana.log import Log
+
+    class FailingThenOk:
+        threaded = True
+
+        def __init__(self) -> None:
+            self.prompts: list[str] = []
+            self.fail = True
+
+        async def query(self, prompt: str) -> str:
+            self.prompts.append(prompt)
+            if self.fail:
+                self.fail = False
+                raise TimeoutError("timed out")
+            return "reply"
+
+        async def close(self) -> None:
+            return None
+
+    client = FailingThenOk()
+    agent = ChatAgent("ARCHITECT", AgentConfig(prompt="p.md", model="m"), "MANDATE", client)
+    log = Log()
+    log.pin("CATALOG", "THE CATALOG")
+    log.pin("PROBLEM", "the problem")
+
+    async def go() -> None:
+        with pytest.raises(TimeoutError):
+            await agent.respond(log, "first ask")
+        # the failed turn delivered nothing: the retry still gets the mandate
+        await agent.respond(log, "first ask again")
+
+    asyncio.run(go())
+    retry = client.prompts[-1]
+    assert "MANDATE" in retry
+    assert "the problem" in retry
+
+
+def test_a_reply_for_another_prompt_is_rejected(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        """
+import json, sys
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(json.dumps({"id": "STALE", "reply": "someone else's answer"}), flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> None:
+        try:
+            await client.query("q1")
+        finally:
+            await client.close()
+
+    with pytest.raises(RuntimeError, match="different prompt"):
+        asyncio.run(go())
+
+
+def test_a_dead_process_is_replaced_on_the_next_query(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        """
+import json, os, sys
+line = sys.stdin.readline()
+msg = json.loads(line)
+print(json.dumps({"id": msg.get("id"), "reply": "PID:%d" % os.getpid()}), flush=True)
+sys.exit(0)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> tuple[str, str]:
+        first = await client.query("a")
+        with pytest.raises(RuntimeError):
+            await client.query("b")  # the child is gone
+        third = await client.query("c")  # a fresh process answers
+        await client.close()
+        return first, third
+
+    first, third = asyncio.run(go())
+    assert first.startswith("PID:") and third.startswith("PID:")
+    assert first != third
+
+
+def test_two_queries_at_once_are_serialised(tmp_path: Path) -> None:
+    script = write_script(tmp_path, CHAT_SCRIPT)
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> list[str]:
+        results = await asyncio.gather(client.query("one"), client.query("two"))
+        await client.close()
+        return list(results)
+
+    one, two = asyncio.run(go())
+    assert one.endswith("|one")
+    assert two.endswith("|two")

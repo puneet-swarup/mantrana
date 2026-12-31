@@ -40,6 +40,8 @@ class ForgeChatClient:
         self._proc: asyncio.subprocess.Process | None = None
         self._stderr: deque[str] = deque(maxlen=20)
         self._stderr_task: asyncio.Task[None] | None = None
+        # One query in flight at a time: the wire is one reply per prompt.
+        self._lock = asyncio.Lock()
 
     def _resolve_command(self) -> str:
         resolved = shutil.which(self.command)
@@ -89,15 +91,25 @@ class ForgeChatClient:
             self._stderr_task = asyncio.create_task(self._drain_stderr(self._proc.stderr))
 
     async def query(self, prompt: str) -> str:
+        async with self._lock:
+            return await self._query(prompt)
+
+    async def _query(self, prompt: str) -> str:
         if self._proc is None:
             await self.start()
         proc = self._proc
         if proc is None or proc.stdin is None or proc.stdout is None:
             raise RuntimeError("forge-agent --chat is not running")
 
-        msg = json.dumps({"id": uuid.uuid4().hex[:12], "prompt": prompt}) + "\n"
-        proc.stdin.write(msg.encode("utf-8"))
-        await proc.stdin.drain()
+        msg_id = uuid.uuid4().hex[:12]
+        msg = json.dumps({"id": msg_id, "prompt": prompt}) + "\n"
+        try:
+            proc.stdin.write(msg.encode("utf-8"))
+            await proc.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError) as err:
+            raise RuntimeError(
+                f"forge-agent --chat is gone (session={self.session!r}): {self._stderr_tail()}"
+            ) from err
 
         try:
             line = await asyncio.wait_for(proc.stdout.readline(), timeout=self.timeout)
@@ -107,6 +119,9 @@ class ForgeChatClient:
             ) from err
 
         if not line:
+            # the child died: reap it so the next query starts a fresh process
+            await proc.wait()
+            self._proc = None
             raise RuntimeError(
                 f"forge-agent --chat exited (session={self.session!r}): {self._stderr_tail()}"
             )
@@ -115,6 +130,12 @@ class ForgeChatClient:
             data = json.loads(line.decode("utf-8", errors="replace"))
         except json.JSONDecodeError as err:
             raise RuntimeError(f"forge-agent --chat sent a non-JSON line: {line!r}") from err
+
+        if data.get("id") != msg_id:
+            raise RuntimeError(
+                "forge-agent --chat answered a different prompt "
+                f"(sent {msg_id}, got {data.get('id')})"
+            )
 
         if data.get("error"):
             raise RuntimeError(f"forge-agent --chat error: {data['error']}")
