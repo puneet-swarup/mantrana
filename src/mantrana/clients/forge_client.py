@@ -15,6 +15,8 @@ import asyncio
 import shutil
 from pathlib import Path
 
+from .proc import kill_tree, redact
+
 
 class ForgeAgentClient:
     """One prompt in, one reply out, through forge-agent's `--ask` mode."""
@@ -71,6 +73,7 @@ class ForgeAgentClient:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=str(self.working_dir) if self.working_dir else None,
+            start_new_session=True,  # kill_tree() can then take the browser too
         )
 
         try:
@@ -78,7 +81,7 @@ class ForgeAgentClient:
                 proc.communicate(prompt.encode("utf-8")), timeout=self.timeout
             )
         except asyncio.TimeoutError as err:
-            proc.kill()
+            kill_tree(proc)
             await proc.wait()
             raise TimeoutError(
                 f"forge-agent timed out after {self.timeout}s (session={self.session!r})"
@@ -90,12 +93,12 @@ class ForgeAgentClient:
         if proc.returncode != 0:
             raise RuntimeError(
                 f"forge-agent exited {proc.returncode} (session={self.session!r}): "
-                f"{stderr or stdout}"
+                f"{redact(stderr or stdout)}"
             )
 
         if not stdout:
             raise RuntimeError(
-                f"forge-agent returned an empty reply (session={self.session!r}): {stderr}"
+                f"forge-agent returned an empty reply (session={self.session!r}): {redact(stderr)}"
             )
 
         return stdout

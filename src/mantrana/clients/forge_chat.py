@@ -16,6 +16,8 @@ import uuid
 from collections import deque
 from pathlib import Path
 
+from .proc import kill_tree, redact
+
 # One JSON reply is one line: allow up to 8 MiB before readline() gives up.
 STREAM_LIMIT = 8 * 1024 * 1024
 
@@ -72,7 +74,8 @@ class ForgeChatClient:
         return argv
 
     def _stderr_tail(self) -> str:
-        return " | ".join(list(self._stderr)[-3:]) or "no stderr output"
+        tail = " | ".join(list(self._stderr)[-3:])
+        return redact(tail) if tail else "no stderr output"
 
     async def _drain_stderr(self, stream: asyncio.StreamReader) -> None:
         while True:
@@ -94,6 +97,8 @@ class ForgeChatClient:
             # A long reply is one line: the default 64 KiB stream limit would
             # make readline() raise instead of returning it.
             limit=STREAM_LIMIT,
+            # Own process group: kill_tree() can then take the browser with it.
+            start_new_session=True,
         )
         if self._proc.stderr is not None:
             self._stderr_task = asyncio.create_task(self._drain_stderr(self._proc.stderr))
@@ -109,8 +114,7 @@ class ForgeChatClient:
         if proc is None:
             return
         try:
-            if proc.returncode is None:
-                proc.kill()
+            kill_tree(proc)
             await proc.wait()
         except ProcessLookupError:
             pass
@@ -218,7 +222,7 @@ class ForgeChatClient:
         try:
             await asyncio.wait_for(proc.wait(), timeout=15)
         except asyncio.TimeoutError:
-            proc.kill()
+            kill_tree(proc)
             await proc.wait()
         if self._stderr_task is not None:
             self._stderr_task.cancel()

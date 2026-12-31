@@ -214,12 +214,13 @@ for line in sys.stdin:
 
     async def go() -> None:
         try:
-            await client.query("q1")
+            with pytest.raises(RuntimeError, match="different prompt"):
+                await client.query("q1")
+            assert client._proc is None  # the child was discarded, not reused
         finally:
             await client.close()
 
-    with pytest.raises(RuntimeError, match="different prompt"):
-        asyncio.run(go())
+    asyncio.run(go())
 
 
 def test_a_dead_process_is_replaced_on_the_next_query(tmp_path: Path) -> None:
@@ -302,12 +303,13 @@ for line in sys.stdin:
 
     async def go() -> None:
         try:
-            await client.query("q")
+            with pytest.raises(RuntimeError, match="non-object"):
+                await client.query("q")
+            assert client._proc is None  # the child was discarded, not reused
         finally:
             await client.close()
 
-    with pytest.raises(RuntimeError, match="non-object"):
-        asyncio.run(go())
+    asyncio.run(go())
 
 
 def test_a_closed_client_refuses_further_queries(tmp_path: Path) -> None:
@@ -564,3 +566,87 @@ def test_the_error_quotes_stderr_that_arrives_after_the_child_exits(tmp_path: Pa
 
     with pytest.raises(RuntimeError, match="late boom: no browser"):
         asyncio.run(go())
+
+
+def test_a_line_over_the_stream_limit_is_an_error_and_discards_the_child(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        """
+import json, sys
+big = "x" * (9 * 1024 * 1024)
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(json.dumps({"id": msg.get("id"), "reply": big}), flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> None:
+        try:
+            with pytest.raises(RuntimeError, match="limit"):
+                await client.query("q")
+            assert client._proc is None  # discarded, so the next query starts clean
+        finally:
+            await client.close()
+
+    asyncio.run(go())
+
+
+def test_a_timeout_kills_the_child_and_its_grandchildren(tmp_path: Path) -> None:
+    """forge-agent launches a browser as a descendant: the kill must take the tree."""
+    pidfile = tmp_path / "grandchild.pid"
+    script = write_script(
+        tmp_path,
+        f"""
+import subprocess, time
+# stdout/stderr to DEVNULL: the pipes close when the child dies, so a wait on
+# the child does not hang on the grandchild
+grand = subprocess.Popen(["sleep", "60"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+open({str(pidfile)!r}, "w").write(str(grand.pid))
+time.sleep(60)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script), timeout=0.5)
+
+    async def go() -> None:
+        try:
+            with pytest.raises(TimeoutError):
+                await client.query("q")
+            pid = int(pidfile.read_text())
+            alive = True
+            for _ in range(50):  # checked while the child is still fresh
+                try:
+                    state = Path(f"/proc/{pid}/stat").read_text().split()[2]
+                except FileNotFoundError:
+                    alive = False
+                    break
+                if state == "Z":  # killed; its new parent (PID 1) reaps it
+                    alive = False
+                    break
+                await asyncio.sleep(0.05)
+            assert not alive, "the grandchild survived the timeout kill"
+        finally:
+            await client.close()
+
+    asyncio.run(go())
+
+
+def test_stderr_secrets_are_redacted_in_the_error(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        'import sys\nsys.stderr.write("Authorization: Bearer sk-live-SECRET\n")\nsys.exit(1)\n',
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> str:
+        try:
+            await client.query("q")
+        except RuntimeError as exc:
+            return str(exc)
+        finally:
+            await client.close()
+        return ""
+
+    message = asyncio.run(go())
+    assert "sk-live-SECRET" not in message
+    assert "[redacted]" in message

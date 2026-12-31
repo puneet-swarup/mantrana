@@ -136,9 +136,13 @@ async def main() -> None:
     print(final)
 
 
-if __name__ == "__main__":
+def run() -> None:
+    """Run the CLI, turning Ctrl-C into one line instead of a traceback."""
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
-        # Ctrl-C: one line, not an asyncio traceback. The transcript is on disk.
         raise SystemExit("interrupted. The transcript is in the session directory.") from None
+
+
+if __name__ == "__main__":
+    run()

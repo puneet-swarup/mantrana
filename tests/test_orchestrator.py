@@ -445,11 +445,14 @@ def test_the_session_writer_creates_its_files_before_the_first_entry(tmp_path: P
 
 
 def test_the_slug_does_not_cut_a_word_in_half(tmp_path: Path) -> None:
-    from mantrana.session import SessionWriter
+    from mantrana.session import SessionWriter, _slug
 
     writer = SessionWriter(tmp_path, "Design a loan management system with audit trail")
-    assert writer.dir.name.endswith("with") or "-" not in writer.dir.name.rsplit("-", 1)[-1]
-    assert "trai" not in writer.dir.name
+    assert writer.dir.name.endswith("-design-a-loan-management-system-with")
+    # a single long token has no boundary to cut on: it is cut at the limit
+    assert _slug("Supercalifragilisticexpialidociousandthequickbrownfox") == (
+        "supercalifragilisticexpialidociousandthe"
+    )
 
 
 def test_a_missing_moderator_client_raises_a_clear_key_error(

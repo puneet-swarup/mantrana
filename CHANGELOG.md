@@ -4,6 +4,14 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+- The forge clients start their child in its own process group and kill the
+  group: a timeout or an oversized reply no longer leaves a Chromium behind.
+- Child stderr quoted in an error is redacted (tokens, keys, passwords) and
+  truncated to 200 characters before it reaches the terminal or CI logs.
+- A reply over the 8 MiB line limit, a non-JSON line, a non-object line and an
+  id mismatch all discard the child, so the next query starts clean.
+
 ### Added
 - **Sessions on disk**: every run writes `sessions/<timestamp>-<slug>/` —
   `session.json`, `transcript.jsonl` and `transcript.md` appended as the run

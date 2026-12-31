@@ -75,9 +75,9 @@ subscription, no per-token cost.
 ▼ ▼
 ┌─────────────────────┐ ┌─────────────────────────┐
 │ Chat Agents │ │ Tool Agents │
-│ SME · ARCHITECT │ │ CODER │
-│ CRITIC · COMPLIANCE│ │ (file I/O, shell, │
-│ ADVOCATE · PM │ │ alarm tool calls) │
+│ SME · ARCHITECT │ │ CODER — skipped │
+│ CRITIC · COMPLIANCE│ │ until its tool │
+│ ADVOCATE · PM │ │ loop lands (Phase 2)│
 └─────────────────────┘ └─────────────────────────┘
 ```
 
@@ -171,6 +171,8 @@ pytest -v
 
 Expected output:
 ```
+Transcript: sessions/<timestamp>-<slug>/transcript.md
+Final:      sessions/<timestamp>-<slug>/final.md
 ======================================================================
 COUNCIL LOG
 ======================================================================
@@ -189,6 +191,11 @@ COUNCIL LOG
 [COMPLIANCE]: COMPLIANCE: Nothing further — retention and reporting tables stand.
 [MODERATOR]: <final>Council converged on a modular, event-sourced design...
 ======================================================================
+
+======================================================================
+FINAL SYNTHESIS
+======================================================================
+Council converged on a modular, event-sourced design...
 ```
 ## Project layout
 ```text
