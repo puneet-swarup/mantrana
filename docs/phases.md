@@ -5,8 +5,8 @@ Mantrana is built in phases. Each phase is independently testable and leaves the
 | Phase | Status | What |
 |:---:|:---:|---|
 | 0 | Done | Orchestrator skeleton, fake client, full loop validation |
-| 1 | Next | Real LLM via HTTP API |
-| 2 | Planned | Browser automation, calibration, health checks, CODER tool loop |
+| 1 | Done | Real model behind the client seam: ForgeAgentClient (forge-agent --ask) + wired factory |
+| 2 | Planned | CODER tool loop |
 
 | 3 | Planned | Multi-model diversity: Qwen, Gemini, Claude |
 | 4 | Planned | Codex-like features: file tree, diff view, plan mode |
@@ -24,27 +24,29 @@ Goal: validate the full council loop with zero external dependencies.
 
 Exit criteria met: python main.py prints a full council log and a synthesis; the unit tests for router, log, and orchestrator pass.
 
-## Phase 1: Real LLM via HTTP (Next)
+## Phase 1: A real model behind the client seam (Done)
 
 Goal: replace FakeClient with a real model behind the same ModelClient protocol.
 
-- An HTTPModelClient using a free-tier API (e.g. Google AI Studio).
-- A client factory that reads config/models.yaml and maps model names to client classes.
-- Wiring so role-to-model bindings in YAML are actually honored.
+- ForgeAgentClient runs `forge-agent --ask` (one prompt in on stdin, one reply out on stdout) — the browser path, no API key. forge-agent owns the browser.
+- A client factory that reads config/models.yaml and maps model names to client classes, plus build_clients() that honours the `model:` names in council.yaml.
+- main.py --live uses those bindings; main.py without it stays on the fake script.
+- The router parses every target the catalog advertises (including @SME-payments), invariants bind every round, and a missing <final> raises instead of echoing a routing line.
 
-Exit criteria: the council runs end-to-end against a real model with no changes to orchestrator.py.
+Exit criteria met: python main.py runs on fakes; python main.py --live runs the council through forge-agent.
 
-## Phase 2: Browser Automation and CODER (Planned)
+## Phase 2: CODER tool loop (Planned)
 
-Goal: run on free web LLMs with no API key, and make @CODER real.
+Browser automation is no longer mantrana's work: forge-agent owns the browser and
+mantrana reaches it through ForgeAgentClient (see docs/adr/0001-boundary.md).
 
-- A BrowserModelClient driving DeepSeek/ChatGPT/Gemini via Playwright, using config/sites selectors.
-- Streaming stability detection (stable_interval_ms, stable_checks) so responses are read when complete.
-- Selector health checks and calibration to survive DOM drift.
+What remains in Phase 2 is @CODER:
 
-- The CODER tool loop: parse tool_call blocks from the model, dispatch to a tool registry (write_file, read_file, run_shell, raise_alarm), loop until a final block.
+- Parse tool_call blocks from the model into a ToolCall dataclass; test the parser first.
+- Dispatch to a tool registry (write_file, read_file, run_shell, raise_alarm), sandboxed to the workspace.
+- Replace the SYSTEM note the orchestrator writes today when the moderator routes to @CODER.
 
-Exit criteria: the council deliberates on free web LLMs; @CODER writes files and runs commands for real.
+Exit criteria: @CODER writes a file in the workspace and logs the call; nothing runs outside the workspace.
 
 ## Phase 3: Multi-Model Diversity (Planned)
 
@@ -69,6 +71,6 @@ Exit criteria: a human can watch, inspect, and steer a council session turn by t
 
 ## Phase summary
 
-Phase 0 proves the loop. Phase 1 proves the seam. Phase 2 removes the API key and makes the coder real.
+Phase 0 proves the loop. Phase 1 proves the seam (forge-agent --ask, no API key). Phase 2 makes the coder real.
 
 Phases 3 and 4 add diversity and ergonomics. Each phase keeps the previous phases green.

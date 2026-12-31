@@ -10,9 +10,10 @@ from typing import Any
 
 import yaml
 
+from ..config import CouncilConfig
 from .base import ModelClient
 from .fake import FakeClient
-from .subprocess_client import SubprocessClient
+from .forge_client import ForgeAgentClient
 
 
 class UnknownClientKind(ValueError):
@@ -44,16 +45,27 @@ def build_client(
     if kind == "fake":
         return FakeClient(role)
 
-    if kind == "subprocess":
-        command = spec.get("command")
-        if not command:
-            raise ValueError(f"Model {model!r} uses client 'subprocess' but has no 'command'")
-        return SubprocessClient(
-            command=command,
+    if kind == "forge":
+        return ForgeAgentClient(
+            command=str(spec.get("command", "forge-agent")),
+            model=str(spec.get("adapter", model)),
             session=role,
-            role=role,
             working_dir=working_dir,
-            timeout=float(spec.get("timeout", 600)),
+            timeout=float(spec.get("timeout", 900)),
         )
 
     raise UnknownClientKind(f"Unknown client kind {kind!r} for model {model!r}")
+
+
+def build_clients(
+    config: CouncilConfig,
+    registry: dict[str, dict[str, Any]],
+    working_dir: Path | None = None,
+) -> dict[str, ModelClient]:
+    """One client per council role, from the `model:` names in council.yaml."""
+    clients: dict[str, ModelClient] = {
+        "moderator": build_client(config.moderator.model, "moderator", registry, working_dir)
+    }
+    for role, acfg in config.agents.items():
+        clients[role] = build_client(acfg.model, role, registry, working_dir)
+    return clients

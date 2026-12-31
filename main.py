@@ -1,11 +1,12 @@
-"""Entry point. Runs the council with fake clients."""
+"""Entry point. Runs the council with fake clients, or live with --live."""
 
+import argparse
 import asyncio
 from pathlib import Path
 
-from src.mantrana.clients.fake import FakeClient
-from src.mantrana.config import CouncilConfig
-from src.mantrana.orchestrator import run_council
+from mantrana.clients import FakeClient, build_clients, load_model_registry
+from mantrana.config import CouncilConfig
+from mantrana.orchestrator import run_council
 
 FAKE_SCRIPT: dict[str, list[str]] = {
     "moderator": [
@@ -24,32 +25,57 @@ FAKE_SCRIPT: dict[str, list[str]] = {
     "CRITIC": [
         "CRITIC: Event sourcing adds replay cost. For a small system this is "
         "over-engineering. What is the actual audit requirement? If it's just "
-        "'who changed what', an append-only audit table is simpler."
+        "'who changed what', an append-only audit table is simpler.",
+        "CRITIC: Replay cost is the only open question; everything else is settled.",
     ],
     "SME": [
         "SME: Invariants — each transaction is atomic; balance never goes "
         "negative mid-transaction; interest accrues per-day, not per-month. "
-        "Don't conflate principal with outstanding."
+        "Don't conflate principal with outstanding.",
+        "SME: Day-count basis and rounding still need a written rule.",
     ],
     "COMPLIANCE": [
         "COMPLIANCE: RBI requires monthly snapshots for restructured loans. "
         "You need a reporting table separate from the operational model. "
-        "Retention: 8 years minimum."
+        "Retention: 8 years minimum.",
+        "COMPLIANCE: Nothing further — retention and reporting tables stand.",
     ],
     "CODER": ["no code requested"],
 }
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run a Mantrana council.")
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="use the model bindings in config/models.yaml (forge-agent) instead of the fake script",
+    )
+    parser.add_argument(
+        "--problem",
+        default="Design a loan management system with audit trail.",
+        help="the problem statement to put to the council",
+    )
+    return parser.parse_args()
+
+
 async def main() -> None:
+    args = parse_args()
     root = Path(__file__).parent
     config = CouncilConfig.load(root)
 
-    clients: dict[str, FakeClient] = {}
-    for role in ["moderator", *config.agents.keys()]:
-        clients[role] = FakeClient(role, FAKE_SCRIPT.get(role, []))
+    if args.live:
+        clients = build_clients(config, load_model_registry(root), root)
+    else:
+        clients = {
+            role: FakeClient(role, FAKE_SCRIPT.get(role, []))
+            for role in ["moderator", *config.agents.keys()]
+        }
 
-    problem = "Design a loan management system with audit trail."
-    final, log = await run_council(problem, config, root, clients)
+    try:
+        final, log = await run_council(args.problem, config, root, clients)
+    except (FileNotFoundError, KeyError, RuntimeError, TimeoutError, ValueError) as exc:
+        raise SystemExit(f"council run failed: {exc}") from exc
 
     print("=" * 70)
     print("COUNCIL LOG")

@@ -5,6 +5,27 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 ## [Unreleased]
 
 ### Added
+- `ForgeAgentClient`: one prompt in on stdin, one reply out on stdout, through
+  `forge-agent --ask` (browser chat UI, no API key).
+- `build_clients()` — the council now honours the `model:` names in `config/council.yaml`.
+- `main.py --live` runs the council through the configured clients; the default stays the fake script.
+- ADR 0001: engine/transport boundary and the workspace layer.
+- Router: parametric targets (`@SME-payments`), whole-word invariant keywords,
+  invariant order preserved, invariants enforced on every round.
+- `extract_final(strict=True)` raises `MissingFinalError` instead of echoing a routing line.
+
+### Fixed
+- The role catalog reached the moderator twice and every agent received it; now the moderator sees it once and agents not at all.
+- `max_turns` is checked inside the per-target loop, so the turn budget can actually stop a round.
+- A `@CODER` route no longer fabricates a CODER log entry or drops the other targets.
+- An unknown role is logged `UNAVAILABLE` and the council continues; a missing client no longer raises `KeyError`.
+- Package imports use `mantrana.*` (tests: `pythonpath = ["src"]`).
+
+### Removed
+- `config/sites/*.yaml` (dead browser selectors — forge-agent owns the browser).
+- Dead config: `fallback_model`, `loop.pin`, `alarms`.
+
+### Documentation
 - Architecture, phases, and changelog documentation.
 - mkdocs configuration for the documentation site.
 

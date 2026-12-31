@@ -3,7 +3,8 @@
 from pathlib import Path
 
 import pytest
-from src.mantrana.config import CouncilConfig
+
+from mantrana.config import CouncilConfig
 
 
 @pytest.fixture

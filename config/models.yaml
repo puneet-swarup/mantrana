@@ -1,20 +1,20 @@
 # Model bindings. Each key is a model name referenced by config/council.yaml.
 #
-# client: fake       -> deterministic scripted client (default, no deps)
-# client: subprocess -> drive an external CLI agent (e.g. forge-agent) per role
+# client: fake   -> deterministic scripted client (no dependencies)
+# client: forge  -> one prompt in, one reply out, through `forge-agent --ask`
+#                   (browser chat UI; forge-agent must be on PATH)
 #
-# For subprocess clients:
-#   command: the CLI executable on PATH (or absolute path)
+# For forge clients:
+#   adapter: the forge-agent model adapter (deepseek, gemini, qwen, sarvam, local, ...)
+#   command: the forge-agent executable (default: forge-agent)
 #   timeout: per-query seconds
 
 deepseek:
-  client: fake
-  site: sites/deepseek.yaml
-  command: forge-agent
-  timeout: 600
+  client: forge
+  adapter: deepseek
+  timeout: 900
 
 qwen:
-  client: fake
-  site: sites/qwen.yaml
-  command: forge-agent
-  timeout: 600
+  client: forge
+  adapter: qwen
+  timeout: 900

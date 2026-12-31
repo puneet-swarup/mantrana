@@ -1,15 +1,16 @@
 """Model clients."""
 
 from .base import ModelClient
-from .factory import UnknownClientKind, build_client, load_model_registry
+from .factory import UnknownClientKind, build_client, build_clients, load_model_registry
 from .fake import FakeClient
-from .subprocess_client import SubprocessClient
+from .forge_client import ForgeAgentClient
 
 __all__ = [
     "ModelClient",
     "FakeClient",
-    "SubprocessClient",
+    "ForgeAgentClient",
     "UnknownClientKind",
     "build_client",
+    "build_clients",
     "load_model_registry",
 ]

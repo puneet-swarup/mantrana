@@ -126,8 +126,8 @@ markdown file.
 | Phase | Status | What |
 |:---:|:---:|---|
 | **0** | ✅ **Done** | Orchestrator skeleton, fake client, full loop validation |
-| **1** | 🔄 **Next** | Real LLM via HTTP API (Google AI Studio free tier) |
-| **2** | 📋 Planned | Browser automation (Playwright), calibration, health checks |
+| **1** | ✅ **Done** | Real model behind the client seam — forge-agent `--ask` (browser, no API key) |
+| **2** | 📋 Planned | CODER tool loop |
 | **3** | 📋 Planned | Multi-model diversity — Qwen, Gemini, Claude |
 | **4** | 📋 Planned | Codex-like features — file tree, diff view, plan mode |
 
@@ -151,6 +151,10 @@ pip install -e ".[dev]"
 
 # Run the council with canned responses
 python main.py
+
+# Run the council against a real model through forge-agent (browser chat UI, no API key)
+# Needs forge-agent on PATH: https://github.com/puneet-swarup/forge-agent
+python main.py --live
 
 # Run the test suite
 pytest -v
@@ -179,8 +183,7 @@ COUNCIL LOG
 mantrana/
 ├── config/              # Everything configurable lives here
 │   ├── council.yaml     # Roles, loop budget, invariants
-│   ├── models.yaml      # Role → model binding
-│   └── sites/           # Browser DOM selectors per site
+│   └── models.yaml      # Model name → client kind (fake | forge) + adapter
 ├── prompts/             # Role mandates and moderator protocol
 │   ├── role_catalog.md
 │   ├── moderator.md

@@ -36,7 +36,7 @@ router.parse_start() extracts the tags. router.enforce_invariants() then unions 
 
 For each subsequent round the moderator reads the updated log and replies with either a routing line (an @NAME tag plus a question) or a final synthesis wrapped in final tags.
 
-If the reply contains a final block, the loop ends and returns the synthesis. If it routes to @CODER, the council phase ends and control passes to the tool-calling phase (Phase 2). Otherwise each targeted role is invoked in turn.
+If the reply contains a final block, the loop ends and returns the synthesis. If it routes to @CODER, the loop appends a SYSTEM note (the tool loop is Phase 2) and continues with the other targets. Invariants are enforced on every round, not only the bootstrap panel; the moderator's order is preserved. Otherwise each targeted role is invoked in turn.
 
 ### 3. Forced synthesis
 
@@ -71,21 +71,19 @@ The entire dependency on an external model is one protocol:
         async def is_available(self) -> bool: ...
         async def close(self) -> None: ...
 
-Phase 0 ships FakeClient, which returns scripted responses with no network access. This lets the whole loop be tested deterministically.
+Two implementations sit behind the protocol today:
 
-Later phases add real implementations behind the same protocol:
+- FakeClient — scripted responses, no network access. The default for tests and the demo.
+- ForgeAgentClient — runs `forge-agent --ask` as a subprocess: one prompt in on stdin, one reply out on stdout. That is the browser path (a web chat UI, no API key). forge-agent owns the browser; mantrana never drives one (see docs/adr/0001-boundary.md).
 
-- Phase 1: an HTTP client (Google AI Studio free tier).
-- Phase 2: a browser client driving DeepSeek/ChatGPT/Gemini via Playwright, consistent with config/sites selectors.
+A local Ollama client is the next implementation to add.
 
 Because the orchestrator only depends on the protocol, no orchestration code changes when a real client is plugged in.
 
 ## Configuration
 
-- config/council.yaml: roles, models, loop budget, invariants, alarms
-- config/models.yaml: role to model binding (client kind + site)
-
-- config/sites/*.yaml: per-site DOM selectors and streaming rules
+- config/council.yaml: roles, models, loop budget, invariants
+- config/models.yaml: model name -> client kind (fake | forge) + forge adapter name
 - prompts/moderator.md: the moderator protocol
 - prompts/role_catalog.md: the full panel shown to the moderator
 - prompts/roles/*.md: one mandate per role
