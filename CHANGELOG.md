@@ -38,7 +38,7 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 
 ### Documentation
 - Architecture, phases, and changelog documentation.
-- mkdocs configuration for the documentation site (nav repeats its block — to fix).
+- mkdocs configuration for the documentation site (the file repeats its theme/nav block six times — to fix).
 
 
 ## [0.0.1] - 2026-10-03

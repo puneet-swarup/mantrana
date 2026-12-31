@@ -64,9 +64,9 @@ That is forge-agent's job. mantrana must not grow a second browser layer.
 - Running the browser path requires forge-agent on PATH (Node + a browser).
   Running without it stays possible: `python main.py` uses the scripted FakeClient,
   and a local Ollama client is the next client to add.
-- A single query costs one process launch plus one browser turn. If that
-  latency hurts, the next step is a long-lived forge-agent mode behind the
-  same client, not a Python transport.
+- Superseded by ADR 0002: a role's thread is one long-lived `forge-agent --chat`
+  process, so a turn costs a browser turn, not a process launch. The one-shot
+  `--ask` client remains for `chat: false`.
 - The model names in `config/council.yaml` (`model: deepseek`) are resolved
   through `config/models.yaml`, so a role can be moved between the fake client,
   forge-agent and Ollama without touching the loop.

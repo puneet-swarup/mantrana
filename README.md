@@ -14,7 +14,7 @@ Compliance, Coder — guided by a moderator that decides who speaks next.
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org/downloads/)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
 [![Type checked: mypy](https://img.shields.io/badge/type%20checked-mypy-blue.svg)](https://mypy-lang.org/)
-[![Status: Phase 0](https://img.shields.io/badge/status-phase%200%20·%20skeleton-yellow)](docs/phases.md)
+[![Status: Phase 1](https://img.shields.io/badge/status-phase%201%20·%20real%20model-green)](docs/phases.md)
 
 </div>
 
@@ -27,7 +27,7 @@ routes a problem through a panel of AI roles where a moderator model reads
 the conversation log and **dynamically decides who speaks next**.
 
 Unlike batch multi-agent systems that collect independent opinions and merge
-them once, Mantrana is **iterative**. Each agent sees the full conversation.
+them once, Mantrana is **iterative**. Agents see the trimmed debate (and, on a chat thread, only what is new).
 The moderator adapts the panel as the problem evolves. Roles can be invoked,
 dropped, and re-invoked based on what the discussion reveals.
 
@@ -77,7 +77,7 @@ subscription, no per-token cost.
 │ Chat Agents │ │ Tool Agents │
 │ SME · ARCHITECT │ │ CODER │
 │ CRITIC · COMPLIANCE│ │ (file I/O, shell, │
-│ ADVOCATE · PM │ │ alarms via MCP) │
+│ ADVOCATE · PM │ │ alarm tool calls) │
 └─────────────────────┘ └─────────────────────────┘
 ```
 
@@ -90,8 +90,8 @@ subscription, no per-token cost.
 3. Each selected role **responds** with a bounded message (≤150 words).
 4. The moderator reads the updated log and emits `@NAME` for the next
    speaker, or `<final>` to close the session.
-5. If the moderator selects **@CODER**, the council phase ends and a
-   tool-calling loop begins (file writes, shell commands, alarms).
+5. If the moderator selects **@CODER**, the loop logs a SYSTEM note (the tool
+   loop is Phase 2), skips CODER and lets the other targets speak.
 
 The moderator has **full visibility** of the role catalog. It is not handed
 a shortlist. Quality of deliberation depends on the moderator knowing what
@@ -101,7 +101,7 @@ panel is available.
 
 ## Role catalog
 
-The role catalog names 37 roles in seven groups plus **3 parametric patterns**,
+The role catalog names 34 roles in seven groups plus **3 parametric patterns**,
 organized by mandate. Five of them ship with a mandate prompt
 (`prompts/roles/`: SME, ARCHITECT, CRITIC, COMPLIANCE, CODER) and are bound in
 `config/council.yaml`; any other catalog role needs a prompt file and a YAML
@@ -228,13 +228,14 @@ dependency enters the system.
 
 4. **Adopt the commodity, build the unique.**
 
-    MCP for tool protocols. Pre-built servers for file I/O and browser
-automation. Custom logic only for council orchestration.
+    forge-agent for the browser transport (no MCP yet — a tool loop is Phase 2).
+Custom logic only for council orchestration.
 
 5. **Transparency over autonomy.**
 
-    Every agent invocation is injected into the visible chat window. The
-human can interrupt, correct, or redirect at any turn.
+    Every agent invocation is injected into the visible chat window. With
+`--interactive` the human can steer between rounds; the transcript is on disk
+from the first turn.
 
 ## Engineering practices
 - CI: lint (ruff), type-check (mypy), test matrix (Python 3.10–3.12)

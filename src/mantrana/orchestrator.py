@@ -197,14 +197,17 @@ async def run_council(
             log.append("MODERATOR", final_reply)
             final = router.extract_final(final_reply, strict=True)
     finally:
+        # The synthesis is already in hand: write it before anything can hang
+        # or die in the client shutdown below.
+        if writer is not None and final is not None:
+            writer.write_final(final)
         # A chat client holds a browser process open for the session: close it.
         for client in clients.values():
             close = getattr(client, "close", None)
             if close is not None:
                 # One bad close must not leave the rest of the browsers open.
-                with suppress(Exception):
+                # BaseException: CancelledError is not an Exception.
+                with suppress(BaseException):
                     await close()
 
-    if writer is not None:
-        writer.write_final(final)
     return final, log

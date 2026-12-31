@@ -83,7 +83,8 @@ def make_human_input(transcript: Path) -> Callable[[int], str | None]:
         except EOFError:
             return None
         if line.lower() == "quit":
-            raise SystemExit(f"stopped by the human. Transcript: {transcript}")
+            print(f"stopped by the human. Transcript: {transcript}", flush=True)
+            raise SystemExit(0)
         return line or None
 
     return human_input
@@ -103,8 +104,9 @@ async def main() -> None:
     except OSError as exc:
         raise SystemExit(f"council run failed: cannot write the session: {exc}") from exc
 
-    # Printed before the run starts, so `tail -f` can be pointed at it.
-    print(f"Transcript: {writer.md_path}")
+    # Printed before the run starts, so `tail -f` can be pointed at it — and
+    # flushed, so it is there even when stdout is a pipe or a file.
+    print(f"Transcript: {writer.md_path}", flush=True)
     human = make_human_input(writer.md_path) if args.interactive else None
 
     try:
@@ -135,4 +137,8 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    try:
+        asyncio.run(main())
+    except KeyboardInterrupt:
+        # Ctrl-C: one line, not an asyncio traceback. The transcript is on disk.
+        raise SystemExit("interrupted. The transcript is in the session directory.") from None

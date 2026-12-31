@@ -447,3 +447,56 @@ def test_a_threaded_agent_with_no_new_entries_sends_only_the_ask() -> None:
     assert "the problem" not in second
     assert "Since your last turn" not in second
     assert "second ask" in second
+
+
+def test_a_reply_larger_than_the_default_stream_limit_is_returned(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        """
+import json, sys
+big = "x" * 200000
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(json.dumps({"id": msg.get("id"), "reply": big}), flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> str:
+        try:
+            return await client.query("q")
+        finally:
+            await client.close()
+
+    reply = asyncio.run(go())
+    assert len(reply) == 200000
+
+
+def test_a_bad_reply_discards_the_child_so_the_next_query_starts_clean(tmp_path: Path) -> None:
+    marker = tmp_path / "started"
+    script = write_script(
+        tmp_path,
+        f"""
+import json, os, sys
+marker = {str(marker)!r}
+first = not os.path.exists(marker)
+if first:
+    open(marker, "w").write("1")
+for line in sys.stdin:
+    msg = json.loads(line)
+    if first:
+        print("12345", flush=True)   # a JSON number, not an object: poisons the stream once
+    else:
+        print(json.dumps({{"id": msg.get("id"), "reply": "clean:" + msg["prompt"]}}), flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> str:
+        with pytest.raises(RuntimeError):
+            await client.query("q1")
+        reply = await client.query("q2")  # a fresh child answers
+        await client.close()
+        return reply
+
+    assert asyncio.run(go()) == "clean:q2"

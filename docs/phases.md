@@ -27,7 +27,7 @@ Exit criteria met: python main.py prints a full council log and a synthesis; the
 
 Goal: replace FakeClient with a real model behind the same ModelClient protocol.
 
-- ForgeAgentClient runs `forge-agent --ask` (one prompt in on stdin, one reply out on stdout) — the browser path, no API key. forge-agent owns the browser.
+- ForgeChatClient (default) keeps one `forge-agent --chat` thread per role; ForgeAgentClient runs `forge-agent --ask` one prompt per call (`chat: false`). Both are the browser path, no API key; forge-agent owns the browser.
 - A client factory that reads config/models.yaml and maps model names to client classes, plus build_clients() that honours the `model:` names in council.yaml.
 - main.py --live uses those bindings; main.py without it stays on the fake script.
 - The router parses every target the catalog advertises (including @SME-payments), invariants bind every round, and a missing <final> raises instead of echoing a routing line.
@@ -37,7 +37,7 @@ Exit criteria met: python main.py runs on fakes; python main.py --live runs the 
 ## Phase 2: CODER tool loop (Planned)
 
 Browser automation is no longer mantrana's work: forge-agent owns the browser and
-mantrana reaches it through ForgeAgentClient (see docs/adr/0001-boundary.md).
+mantrana reaches it through ForgeChatClient / ForgeAgentClient (see docs/adr/0001-boundary.md).
 
 What remains in Phase 2 is @CODER:
 
@@ -70,6 +70,6 @@ Exit criteria: a human can watch, inspect, and steer a council session turn by t
 
 ## Phase summary
 
-Phase 0 proves the loop. Phase 1 proves the seam (forge-agent --ask, no API key). Phase 2 makes the coder real.
+Phase 0 proves the loop. Phase 1 proves the seam (forge-agent --chat / --ask, no API key). Phase 2 makes the coder real.
 
 Phases 3 and 4 add diversity and ergonomics. Each phase keeps the previous phases green.

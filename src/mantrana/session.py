@@ -21,8 +21,10 @@ from typing import Any
 def _slug(text: str, limit: int = 40) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
     if len(slug) > limit:
-        # cut on a word boundary, not in the middle of one
-        slug = slug[:limit].rsplit("-", 1)[0]
+        # cut on a word boundary, not in the middle of one — unless the first
+        # `limit` characters hold no boundary at all
+        cut = slug[:limit]
+        slug = cut.rsplit("-", 1)[0] if "-" in cut else cut
     return slug or "council"
 
 

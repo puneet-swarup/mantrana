@@ -16,6 +16,9 @@ import uuid
 from collections import deque
 from pathlib import Path
 
+# One JSON reply is one line: allow up to 8 MiB before readline() gives up.
+STREAM_LIMIT = 8 * 1024 * 1024
+
 
 class ForgeChatClient:
     """A role's chat thread, kept open across turns."""
@@ -88,6 +91,9 @@ class ForgeChatClient:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=str(self.working_dir) if self.working_dir else None,
+            # A long reply is one line: the default 64 KiB stream limit would
+            # make readline() raise instead of returning it.
+            limit=STREAM_LIMIT,
         )
         if self._proc.stderr is not None:
             self._stderr_task = asyncio.create_task(self._drain_stderr(self._proc.stderr))
@@ -140,6 +146,13 @@ class ForgeChatClient:
 
         try:
             line = await asyncio.wait_for(proc.stdout.readline(), timeout=self.timeout)
+        except ValueError as err:
+            # the line is longer than the stream limit (or unreadable)
+            await self._discard_child()
+            raise RuntimeError(
+                f"forge-agent --chat sent a line over the {STREAM_LIMIT} byte limit "
+                f"(session={self.session!r})"
+            ) from err
         except asyncio.TimeoutError as err:
             # The late reply would sit in the pipe and be read as the answer to
             # the next prompt: kill the child so the next query starts clean.
@@ -158,12 +171,17 @@ class ForgeChatClient:
         try:
             data = json.loads(line.decode("utf-8", errors="replace"))
         except json.JSONDecodeError as err:
+            # garbage on stdout: the stream can no longer be trusted
+            await self._discard_child()
             raise RuntimeError(f"forge-agent --chat sent a non-JSON line: {line!r}") from err
 
         if not isinstance(data, dict):
+            # the stream is out of step now: start clean next time
+            await self._discard_child()
             raise RuntimeError(f"forge-agent --chat sent a non-object line: {line!r}")
 
         if data.get("id") != msg_id:
+            await self._discard_child()
             raise RuntimeError(
                 "forge-agent --chat answered a different prompt "
                 f"(sent {msg_id}, got {data.get('id')})"

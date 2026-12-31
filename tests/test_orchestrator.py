@@ -529,3 +529,55 @@ def test_session_json_records_the_problem_and_the_settings(tmp_path: Path) -> No
     assert data["problem"] == "build a thing"
     assert data["settings"]["models"]["moderator"] == "deepseek"
     assert data["started_at"]
+
+
+def test_the_final_is_written_before_the_clients_are_closed(
+    root: Path, config: CouncilConfig, tmp_path: Path
+) -> None:
+    from mantrana.session import SessionWriter
+
+    writer = SessionWriter(tmp_path, "build a thing")
+    seen: list[bool] = []
+
+    class CheckingClient(FakeClient):
+        async def close(self) -> None:
+            seen.append(writer.final_path.exists())
+
+    script = {
+        "moderator": ["<start>\n@ARCHITECT — design\n</start>", "<final>the synthesis</final>"],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    clients = make_clients(config, script)
+    for role in clients:
+        clients[role] = CheckingClient(role, script.get(role, []))
+
+    asyncio.run(run_council("build a thing", config, root, clients, writer=writer))
+    assert seen and all(seen)  # final.md existed when the clients were closed
+
+
+def test_a_cancelled_close_does_not_stop_the_other_clients(
+    root: Path, config: CouncilConfig
+) -> None:
+    closed: list[str] = []
+
+    class CancellingClient(FakeClient):
+        async def close(self) -> None:
+            raise asyncio.CancelledError
+
+    class QuietClient(FakeClient):
+        async def close(self) -> None:
+            closed.append(self.name)
+
+    script = {
+        "moderator": ["<start>\n@ARCHITECT — design\n</start>", "<final>done</final>"],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    clients: dict[str, FakeClient] = {
+        "moderator": CancellingClient("moderator", script["moderator"]),
+        "ARCHITECT": QuietClient("ARCHITECT", script["ARCHITECT"]),
+        "CRITIC": QuietClient("CRITIC", script["CRITIC"]),
+    }
+    asyncio.run(run_council("build a thing", config, root, clients))
+    assert closed == ["ARCHITECT", "CRITIC"]
