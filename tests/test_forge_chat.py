@@ -500,3 +500,67 @@ for line in sys.stdin:
         return reply
 
     assert asyncio.run(go()) == "clean:q2"
+
+
+def test_a_broken_pipe_discards_the_child_so_the_next_query_recovers(tmp_path: Path) -> None:
+    """A child that closes stdin but stays alive: the write fails, and the
+    client must reap it rather than reuse the dead pipe for every later query."""
+    marker = tmp_path / "started"
+    ready = tmp_path / "ready"
+    script = write_script(
+        tmp_path,
+        f"""
+import json, os, sys, time
+marker = {str(marker)!r}
+ready = {str(ready)!r}
+if not os.path.exists(marker):
+    open(marker, "w").write("1")
+    os.close(0)                      # the reader end goes away: writes get EPIPE
+    open(ready, "w").write("1")      # tell the test the pipe is closed
+    time.sleep(30)                   # stay alive so the EOF path is not the one taken
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(json.dumps({{"id": msg.get("id"), "reply": "fresh:" + msg["prompt"]}}), flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> str:
+        await client.start()
+        for _ in range(100):  # wait until the child has closed its stdin
+            if ready.exists():
+                break
+            await asyncio.sleep(0.05)
+        with pytest.raises(RuntimeError, match="is gone"):
+            await client.query("q1")
+        reply = await client.query("q2")  # a fresh child answers
+        await client.close()
+        return reply
+
+    assert asyncio.run(go()) == "fresh:q2"
+
+
+def test_the_error_quotes_stderr_that_arrives_after_the_child_exits(tmp_path: Path) -> None:
+    """The child exits at once; a grandchild holds the stderr pipe open and
+    writes a beat later. The message must wait for it (up to 0.5 s), not cancel
+    the drain the moment the process is reaped."""
+    script = tmp_path / "forge-agent"
+    script.write_text(
+        "#!/bin/bash\n"
+        # the grandchild drops stdout (so the parent sees EOF at once) but keeps
+        # stderr open and writes to it a beat later
+        "( exec 1>&-; sleep 0.2; echo 'late boom: no browser' >&2 ) &\n"
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    script.chmod(0o755)
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> None:
+        try:
+            await client.query("q")
+        finally:
+            await client.close()
+
+    with pytest.raises(RuntimeError, match="late boom: no browser"):
+        asyncio.run(go())
