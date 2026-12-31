@@ -106,6 +106,16 @@ def test_build_argv_uses_the_ask_mode(tmp_path: Path) -> None:
     assert "--headless" in argv
 
 
+def test_build_argv_passes_a_reply_budget_inside_the_timeout(tmp_path: Path) -> None:
+    script = write_script(tmp_path, "print('hi')\n")
+    client = ForgeAgentClient(model="deepseek", command=str(script), timeout=900)
+    argv = client.build_argv()
+    assert argv[argv.index("--timeout") + 1] == "840"
+    # never below the 30 s floor
+    quick = ForgeAgentClient(model="deepseek", command=str(script), timeout=10)
+    assert quick.build_argv()[quick.build_argv().index("--timeout") + 1] == "30"
+
+
 def test_headless_can_be_turned_off(tmp_path: Path) -> None:
     script = write_script(tmp_path, "print('hi')\n")
     client = ForgeAgentClient(model="deepseek", command=str(script), headless=False)
@@ -167,6 +177,13 @@ def test_forge_client_with_empty_command_falls_back_to_the_default(
     client = build_client("broken-cli", "SME", registry)
     assert isinstance(client, ForgeAgentClient)
     assert client.command == "forge-agent"
+
+
+def test_an_empty_adapter_falls_back_to_the_model_name(registry: dict[str, dict]) -> None:
+    registry = {**registry, "empty-adapter": {"client": "forge", "adapter": ""}}
+    client = build_client("empty-adapter", "SME", registry)
+    assert isinstance(client, ForgeAgentClient)
+    assert client.model == "empty-adapter"
 
 
 def test_build_clients_builds_forge_clients_for_a_forge_model() -> None:

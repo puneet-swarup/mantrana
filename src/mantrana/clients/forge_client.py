@@ -53,6 +53,12 @@ class ForgeAgentClient:
             "--session",
             self.session,
         ]
+        # forge-agent's own per-reply budget, a minute inside our subprocess
+        # timeout: a slow reply ends with forge-agent's error message instead of
+        # us killing the process. Without this flag forge-agent uses its own
+        # 600 s default and aborts first.
+        reply_budget = max(30, int(self.timeout) - 60)
+        argv += ["--timeout", str(reply_budget)]
         if self.headless:
             argv.append("--headless")
         return argv

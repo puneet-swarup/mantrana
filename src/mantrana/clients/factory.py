@@ -48,7 +48,7 @@ def build_client(
     if kind == "forge":
         return ForgeAgentClient(
             command=str(spec.get("command") or "forge-agent"),
-            model=str(spec.get("adapter", model)),
+            model=str(spec.get("adapter") or model),
             session=role,
             working_dir=working_dir,
             timeout=float(spec.get("timeout", 900)),
