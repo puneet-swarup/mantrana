@@ -26,7 +26,7 @@ class ForgeAgentClient:
         session: str = "role",
         working_dir: Path | None = None,
         timeout: float = 900.0,
-        headless: bool = True,
+        headless: bool = False,
     ) -> None:
         self.command = command
         self.model = model

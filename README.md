@@ -154,7 +154,14 @@ python main.py
 
 # Run the council against a real model through forge-agent (browser chat UI, no API key)
 # Needs forge-agent on PATH: https://github.com/puneet-swarup/forge-agent
+# One visible browser window per role; each role keeps its chat thread across turns.
 python main.py --live
+
+# Watch the debate live — the transcript is written as the run goes
+tail -f sessions/<timestamp>-<slug>/transcript.md
+
+# Pause between rounds: type guidance, Enter to continue, 'quit' to stop
+python main.py --live --interactive
 
 # Run the test suite
 pytest -v

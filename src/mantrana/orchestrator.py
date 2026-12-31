@@ -1,6 +1,7 @@
 """The council loop. Structure only — no model names, no prompts, no selectors."""
 
 import re
+from collections.abc import Callable
 from pathlib import Path
 
 from .agents import ChatAgent, ToolAgent
@@ -8,6 +9,7 @@ from .clients.base import ModelClient
 from .config import CouncilConfig
 from .log import Log
 from .router import Router
+from .session import SessionWriter
 
 
 def build_moderator_prompt(config: CouncilConfig, root: Path, log: Log, phase: str) -> str:
@@ -80,6 +82,8 @@ async def run_council(
     config: CouncilConfig,
     root: Path,
     clients: dict[str, ModelClient],
+    writer: SessionWriter | None = None,
+    human_input: Callable[[int], str | None] | None = None,
 ) -> tuple[str, Log]:
     router = Router(config)
     agents = build_agents(config, root, clients)
@@ -87,60 +91,111 @@ async def run_council(
     if moderator is None:
         raise KeyError("no client provided for the moderator role")
 
-    log = Log(trim_after=config.loop.log_trim_after)
+    log = Log(
+        trim_after=config.loop.log_trim_after,
+        on_append=writer.write if writer is not None else None,
+    )
     log.pin("CATALOG", config.read_catalog(root))
     log.pin("PROBLEM", problem)
 
     def exhausted() -> bool:
         return log.turn_count() >= config.loop.max_turns
 
-    # Turn 1 — bootstrap
-    mod_prompt = build_moderator_prompt(config, root, log, "bootstrap")
-    mod_reply = await moderator.query(mod_prompt)
-    log.append("MODERATOR", mod_reply)
+    # The moderator may also be a chat thread: full prompt on its first call,
+    # the delta since its last call after that.
+    moderator_threaded = bool(getattr(moderator, "threaded", False))
+    moderator_seen = 0
+    moderator_turns = 0
 
-    targets = router.parse_start(mod_reply)
-    if not targets:
-        targets = ["ARCHITECT", "CRITIC"]
-    targets = strip_coder(targets, log)
-    targets = router.enforce_invariants(targets, problem)
+    def moderator_prompt(phase: str) -> str:
+        nonlocal moderator_seen, moderator_turns
+        if not moderator_threaded:
+            return build_moderator_prompt(config, root, log, phase)
+        entries = log.entries[moderator_seen:]
+        moderator_seen = len(log.entries)
+        first = moderator_turns == 0
+        moderator_turns += 1
+        parts: list[str] = []
+        if first:
+            parts.append(config.read_prompt(root, config.moderator.prompt))
+            parts.append(f"## Configured roles\n{', '.join(config.agents)}")
+            parts.append(
+                "## Conversation log\n" + "\n".join(f"[{e.who}]: {e.text}" for e in entries)
+            )
+        else:
+            body = "\n".join(f"[{e.who}]: {e.text}" for e in entries) or "(nothing new)"
+            parts.append(f"## Since your last turn\n{body}")
+        parts.append(f"## Phase: {phase}")
+        return "\n\n".join(parts)
 
-    for target in targets:
-        if exhausted():
-            break
-        await invoke_role(target, log, agents, router, ask_for(mod_reply, target))
-
-    # Subsequent rounds
-    for _ in range(1, config.loop.max_rounds):
-        if exhausted():
-            break
-
-        mod_prompt = build_moderator_prompt(config, root, log, "route")
+    final: str | None = None
+    try:
+        # Turn 1 — bootstrap
+        mod_prompt = moderator_prompt("bootstrap")
         mod_reply = await moderator.query(mod_prompt)
         log.append("MODERATOR", mod_reply)
 
-        if router.is_final(mod_reply):
-            return router.extract_final(mod_reply), log
+        targets = router.parse_start(mod_reply)
+        if not targets:
+            targets = ["ARCHITECT", "CRITIC"]
+        targets = strip_coder(targets, log)
+        targets = router.enforce_invariants(targets, problem)
 
-        next_targets = strip_coder(router.parse_targets(mod_reply), log)
-        next_targets = router.enforce_invariants(next_targets, problem)
-
-        if not next_targets:
-            continue
-
-        for target in next_targets:
+        for target in targets:
             if exhausted():
                 break
             await invoke_role(target, log, agents, router, ask_for(mod_reply, target))
 
-    # Force final
-    log.append("SYSTEM", "Round budget reached. Forcing synthesis.")
-    force_prompt = (
-        build_moderator_prompt(config, root, log, "force_final")
-        + "\n\nYou have exceeded the round budget. "
-        + "Synthesize the council's input now. "
-        + "Reply ONLY with <final>your synthesis</final>."
-    )
-    final_reply = await moderator.query(force_prompt)
-    log.append("MODERATOR", final_reply)
-    return router.extract_final(final_reply, strict=True), log
+        # Subsequent rounds
+        for round_number in range(1, config.loop.max_rounds):
+            if exhausted():
+                break
+
+            # The human may speak between rounds: the line is appended as
+            # [HUMAN] and the moderator (and every delta prompt) sees it.
+            if human_input is not None:
+                guidance = human_input(round_number)
+                if guidance:
+                    log.append("HUMAN", guidance)
+
+            mod_prompt = moderator_prompt("route")
+            mod_reply = await moderator.query(mod_prompt)
+            log.append("MODERATOR", mod_reply)
+
+            if router.is_final(mod_reply):
+                final = router.extract_final(mod_reply)
+                break
+
+            next_targets = strip_coder(router.parse_targets(mod_reply), log)
+            next_targets = router.enforce_invariants(next_targets, problem)
+
+            if not next_targets:
+                continue
+
+            for target in next_targets:
+                if exhausted():
+                    break
+                await invoke_role(target, log, agents, router, ask_for(mod_reply, target))
+
+        if final is None:
+            # Force final
+            log.append("SYSTEM", "Round budget reached. Forcing synthesis.")
+            force_prompt = (
+                moderator_prompt("force_final")
+                + "\n\nYou have exceeded the round budget. "
+                + "Synthesize the council's input now. "
+                + "Reply ONLY with <final>your synthesis</final>."
+            )
+            final_reply = await moderator.query(force_prompt)
+            log.append("MODERATOR", final_reply)
+            final = router.extract_final(final_reply, strict=True)
+    finally:
+        # A chat client holds a browser process open for the session: close it.
+        for client in clients.values():
+            close = getattr(client, "close", None)
+            if close is not None:
+                await close()
+
+    if writer is not None:
+        writer.write_final(final)
+    return final, log

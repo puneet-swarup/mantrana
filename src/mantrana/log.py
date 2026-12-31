@@ -1,6 +1,6 @@
 """Shared conversation log with pinning and trimming."""
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 
 
@@ -15,9 +15,14 @@ class LogEntry:
 class Log:
     trim_after: int = 15
     entries: list[LogEntry] = field(default_factory=list)
+    # Called for every appended entry — the session writer hangs off this, so
+    # nothing can enter the debate without also reaching the transcript on disk.
+    on_append: Callable[[str, str], None] | None = None
 
     def append(self, who: str, text: str) -> None:
         self.entries.append(LogEntry(who=who, text=text, pinned=False))
+        if self.on_append is not None:
+            self.on_append(who, text)
 
     def pin(self, who: str, text: str) -> None:
         self.entries.append(LogEntry(who=who, text=text, pinned=True))

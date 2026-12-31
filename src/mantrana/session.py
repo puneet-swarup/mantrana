@@ -1,0 +1,58 @@
+"""Session writer: the council transcript on disk, appended as the run goes.
+
+One run is one directory:
+
+    sessions/<YYYYMMDD-HHMMSS>-<slug>/
+      session.json       the problem and the run settings
+      transcript.jsonl   one JSON object per entry, appended the moment it happens
+      transcript.md      the same, human-readable
+      final.md           the synthesis, when the run ends
+
+`tail -f transcript.md` is the live view of the debate.
+"""
+
+import json
+import re
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+
+def _slug(text: str, limit: int = 40) -> str:
+    slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
+    return slug[:limit].strip("-") or "council"
+
+
+class SessionWriter:
+    def __init__(self, sessions_root: Path, problem: str, settings: dict[str, Any] | None = None):
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        self.dir = Path(sessions_root) / f"{stamp}-{_slug(problem)}"
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.jsonl_path = self.dir / "transcript.jsonl"
+        self.md_path = self.dir / "transcript.md"
+        self.final_path = self.dir / "final.md"
+
+        (self.dir / "session.json").write_text(
+            json.dumps(
+                {
+                    "problem": problem,
+                    "started_at": datetime.now().isoformat(timespec="seconds"),
+                    "settings": settings or {},
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        self.md_path.write_text(f"# Council session\n\n**Problem:** {problem}\n", encoding="utf-8")
+
+    def write(self, who: str, text: str) -> None:
+        """Append one entry to both transcripts."""
+        record = {"ts": datetime.now().isoformat(timespec="seconds"), "who": who, "text": text}
+        with self.jsonl_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+        with self.md_path.open("a", encoding="utf-8") as fh:
+            fh.write(f"\n## {who}\n\n{text}\n")
+
+    def write_final(self, final: str) -> None:
+        self.final_path.write_text(f"# Final synthesis\n\n{final}\n", encoding="utf-8")

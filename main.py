@@ -2,11 +2,13 @@
 
 import argparse
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
 
 from mantrana.clients import FakeClient, build_clients, load_model_registry
 from mantrana.config import CouncilConfig
 from mantrana.orchestrator import run_council
+from mantrana.session import SessionWriter
 
 FAKE_SCRIPT: dict[str, list[str]] = {
     "moderator": [
@@ -55,13 +57,49 @@ def parse_args() -> argparse.Namespace:
         default="Design a loan management system with audit trail.",
         help="the problem statement to put to the council",
     )
+    parser.add_argument(
+        "--sessions-dir",
+        default="sessions",
+        help="where the transcript of this run is written (default: ./sessions)",
+    )
+    parser.add_argument(
+        "--interactive",
+        action="store_true",
+        help="pause between rounds: type guidance, or Enter to continue, or 'quit' to stop",
+    )
     return parser.parse_args()
+
+
+def make_human_input() -> Callable[[int], str | None]:
+    """Ask the human between rounds; the line is appended to the log as [HUMAN]."""
+
+    def human_input(round_number: int) -> str | None:
+        print(
+            f"\n--- round {round_number} --- press Enter to continue, "
+            "type guidance, or 'quit' to stop:"
+        )
+        try:
+            line = input("> ").strip()
+        except EOFError:
+            return None
+        if line.lower() == "quit":
+            raise SystemExit("stopped by the human; the transcript is in the session directory")
+        return line or None
+
+    return human_input
 
 
 async def main() -> None:
     args = parse_args()
     root = Path(__file__).parent
     config = CouncilConfig.load(root)
+
+    models = {"moderator": config.moderator.model}
+    models.update({role: acfg.model for role, acfg in config.agents.items()})
+    writer = SessionWriter(
+        Path(args.sessions_dir), args.problem, settings={"models": models, "live": args.live}
+    )
+    human = make_human_input() if args.interactive else None
 
     try:
         if args.live:
@@ -71,9 +109,14 @@ async def main() -> None:
                 role: FakeClient(role, FAKE_SCRIPT.get(role, []))
                 for role in ["moderator", *config.agents.keys()]
             }
-        final, log = await run_council(args.problem, config, root, clients)
+        final, log = await run_council(
+            args.problem, config, root, clients, writer=writer, human_input=human
+        )
     except (FileNotFoundError, KeyError, RuntimeError, TimeoutError, ValueError) as exc:
-        raise SystemExit(f"council run failed: {exc}") from exc
+        raise SystemExit(f"council run failed: {exc} (transcript: {writer.md_path})") from exc
+
+    print(f"Transcript: {writer.md_path}")
+    print(f"Final:      {writer.final_path}")
 
     print("=" * 70)
     print("COUNCIL LOG")

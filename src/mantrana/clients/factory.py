@@ -13,6 +13,7 @@ import yaml
 from ..config import CouncilConfig
 from .base import ModelClient
 from .fake import FakeClient
+from .forge_chat import ForgeChatClient
 from .forge_client import ForgeAgentClient
 
 
@@ -46,12 +47,29 @@ def build_client(
         return FakeClient(role)
 
     if kind == "forge":
+        command = str(spec.get("command") or "forge-agent")
+        adapter = str(spec.get("adapter") or model)
+        timeout = float(spec.get("timeout", 900))
+        # The browser window is the debate: visible unless a model says otherwise.
+        headless = bool(spec.get("headless", False))
+        # chat (the default) keeps one long-lived thread per role; chat: false
+        # is one-shot `forge-agent --ask` per turn, re-sending the whole log.
+        if spec.get("chat", True):
+            return ForgeChatClient(
+                model=adapter,
+                command=command,
+                session=role,
+                working_dir=working_dir,
+                timeout=timeout,
+                headless=headless,
+            )
         return ForgeAgentClient(
-            command=str(spec.get("command") or "forge-agent"),
-            model=str(spec.get("adapter") or model),
+            model=adapter,
+            command=command,
             session=role,
             working_dir=working_dir,
-            timeout=float(spec.get("timeout", 900)),
+            timeout=timeout,
+            headless=headless,
         )
 
     raise UnknownClientKind(f"Unknown client kind {kind!r} for model {model!r}")

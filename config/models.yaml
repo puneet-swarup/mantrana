@@ -5,9 +5,13 @@
 #                   (browser chat UI; forge-agent must be on PATH)
 #
 # For forge clients:
-#   adapter: the forge-agent model adapter (deepseek, gemini, qwen, sarvam, local, ...)
-#   command: the forge-agent executable (default: forge-agent)
-#   timeout: per-query seconds
+#   adapter:  the forge-agent model adapter (deepseek, gemini, qwen, sarvam, local, ...)
+#   command:  the forge-agent executable (default: forge-agent)
+#   timeout:  per-turn seconds
+#   chat:     true (default) -> one long-lived chat thread per role, the
+#             orchestrator sends only what is new; false -> one-shot --ask per turn
+#   headless: false (default) -> the browser window is the debate, visible to
+#             the human; true for CI or an unattended run
 
 deepseek:
   client: forge

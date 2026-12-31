@@ -62,6 +62,23 @@ log.py is the single source of truth for the session. Two kinds of entry:
 
 render() shows everything (used for the final printed log). render_trimmed() is what gets fed to models, keeping prompts bounded while preserving the pinned context. render_trimmed(exclude=('CATALOG',)) is what an agent gets: the role catalog is moderator-only material.
 
+Every `append()` also reaches the session writer (`Log.on_append`), so the
+transcript on disk is never behind the log: `sessions/<timestamp>-<slug>/`
+holds `session.json`, `transcript.jsonl`, `transcript.md` and `final.md`
+(docs/adr/0002-sessions-and-threads.md).
+
+### Threads and the human
+
+A threaded client (`ForgeChatClient`, forge-agent `--chat`) keeps the role's own
+chat open: the first turn carries the mandate, the problem and the debate so
+far; later turns carry only the entries added since that role last spoke
+(`ChatAgent._thread_prompt`). One-shot clients (fake, `--ask`) still receive
+the trimmed log every time.
+
+`run_council(..., human_input=...)` calls the hook before each route round; the
+line is appended as `[HUMAN]` and the moderator sees it. `main.py --interactive`
+wires it to stdin.
+
 ## The model seam
 
 The entire dependency on an external model is one protocol:

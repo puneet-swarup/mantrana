@@ -25,8 +25,14 @@ class ChatAgent:
         self.config = config
         self.prompt = prompt
         self.client = client
+        # A threaded client (a long-lived chat) keeps its own history: these
+        # track how much of the log this thread has already been shown.
+        self.seen = 0
+        self.turns = 0
 
     def build_prompt(self, log: Log, ask: str) -> str:
+        if getattr(self.client, "threaded", False):
+            return self._thread_prompt(log, ask)
         # The role catalog is moderator-only material: an agent gets the problem
         # and the debate, not the list of every role the council could invite.
         return (
@@ -36,6 +42,31 @@ class ChatAgent:
             f"Respond in under {self.config.max_words} words. "
             f"Start with your role name, then a colon."
         )
+
+    def _thread_prompt(self, log: Log, ask: str) -> str:
+        """A chat thread remembers its own turns: send only what is new.
+
+        First turn: the mandate, the problem and the debate so far.
+        Later turns: the entries added since this role last spoke, plus the ask.
+        """
+        entries = [e for e in log.entries[self.seen :] if e.who != "CATALOG"]
+        self.seen = len(log.entries)
+        first = self.turns == 0
+        self.turns += 1
+
+        parts: list[str] = []
+        if first:
+            parts.append(self.prompt)
+        if entries:
+            heading = "## Conversation so far" if first else "## Since your last turn"
+            body = "\n".join(f"[{e.who}]: {e.text}" for e in entries)
+            parts.append(f"{heading}\n{body}")
+        parts.append(f"## Your turn\n{ask}")
+        parts.append(
+            f"Respond in under {self.config.max_words} words. "
+            "Start with your role name, then a colon."
+        )
+        return "\n\n".join(parts)
 
     async def respond(self, log: Log, ask: str) -> AgentResponse:
         prompt = self.build_prompt(log, ask)

@@ -1,4 +1,5 @@
 import asyncio
+import json
 from pathlib import Path
 
 import pytest
@@ -257,3 +258,110 @@ def test_a_round_with_no_targets_still_enforces_invariants(
     )
     assert final == "done"
     assert sum(1 for e in log.entries if e.who == "CRITIC") == 2
+
+
+# ── the session transcript and the human in the loop ────────────────────────
+
+
+def test_the_session_writer_records_every_entry_and_the_final(
+    root: Path, config: CouncilConfig, tmp_path: Path
+) -> None:
+    from mantrana.session import SessionWriter
+
+    script = {
+        "moderator": ["<start>\n@ARCHITECT — design\n</start>", "<final>the synthesis</final>"],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    writer = SessionWriter(tmp_path, "build a thing")
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script), writer=writer)
+    )
+    assert final == "the synthesis"
+    assert writer.final_path.read_text().strip().endswith("the synthesis")
+    lines = writer.jsonl_path.read_text().strip().splitlines()
+    assert len(lines) == len([e for e in log.entries if not e.pinned])
+    assert [json.loads(x)["who"] for x in lines][:2] == ["MODERATOR", "ARCHITECT"]
+    assert "the synthesis" in writer.md_path.read_text()
+
+
+def test_human_guidance_is_appended_and_the_moderator_sees_it(
+    root: Path, config: CouncilConfig
+) -> None:
+    script = {
+        "moderator": [
+            "<start>\n@ARCHITECT — design\n</start>",
+            "<final>done</final>",
+        ],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    clients = make_clients(config, script)
+    seen: list[int] = []
+
+    def human(round_number: int) -> str | None:
+        seen.append(round_number)
+        return "focus on the cost model"
+
+    final, log = asyncio.run(run_council("build a thing", config, root, clients, human_input=human))
+    assert final == "done"
+    assert seen == [1]
+    assert any(e.who == "HUMAN" and e.text == "focus on the cost model" for e in log.entries)
+    moderator_calls = clients["moderator"].calls
+    assert any("[HUMAN]: focus on the cost model" in call for call in moderator_calls)
+
+
+def test_clients_are_closed_at_the_end(root: Path, config: CouncilConfig) -> None:
+    closed: list[str] = []
+
+    class ClosingClient(FakeClient):
+        async def close(self) -> None:
+            closed.append(self.name)
+
+    script = {
+        "moderator": ["<start>\n@ARCHITECT — design\n</start>", "<final>done</final>"],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    clients = {
+        role: ClosingClient(role, script.get(role, []))
+        for role in ["moderator", *config.agents.keys()]
+    }
+    asyncio.run(run_council("build a thing", config, root, clients))
+    assert "moderator" in closed
+    assert "ARCHITECT" in closed
+
+
+def test_a_threaded_moderator_gets_the_delta_after_its_first_call(
+    root: Path, config: CouncilConfig
+) -> None:
+    class ThreadedModerator:
+        threaded = True
+
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+            self.replies = [
+                "<start>\n@ARCHITECT — design\n</start>",
+                "<final>done</final>",
+            ]
+
+        async def query(self, prompt: str) -> str:
+            self.calls.append(prompt)
+            return self.replies.pop(0) if self.replies else "<final>end</final>"
+
+        async def close(self) -> None:
+            return None
+
+    moderator = ThreadedModerator()
+    clients = make_clients(config, {"ARCHITECT": ["ARCHITECT: a"], "CRITIC": ["CRITIC: c"]})
+    clients["moderator"] = moderator  # type: ignore[assignment]
+
+    final, _ = asyncio.run(run_council("build a thing", config, root, clients))
+    assert final == "done"
+    assert len(moderator.calls) == 2
+    first, second = moderator.calls
+    assert "# MODERATOR PROTOCOL" in first
+    assert "[PROBLEM]: build a thing" in first
+    assert "Since your last turn" in second
+    assert "[PROBLEM]:" not in second  # the thread already has it
+    assert "ARCHITECT: a" in second  # the new entries are there

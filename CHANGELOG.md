@@ -5,6 +5,17 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 ## [Unreleased]
 
 ### Added
+- **Sessions on disk**: every run writes `sessions/<timestamp>-<slug>/` —
+  `session.json`, `transcript.jsonl` and `transcript.md` appended as the run
+  goes, `final.md` at the end. `--sessions-dir` chooses the root.
+- **Chat threads**: `ForgeChatClient` keeps one `forge-agent --chat` process per
+  role for the whole session; a role's first turn sends its mandate, the problem
+  and the debate so far, later turns send only the entries since its last turn.
+  `chat: false` in models.yaml keeps the one-shot `--ask` path.
+- **Visible by default**: the browser window is the debate (`headless: true` in
+  models.yaml for CI).
+- **Human in the loop**: `--interactive` pauses between rounds — guidance is
+  appended as `[HUMAN]`, `quit` stops the run and leaves the transcript.
 - `ForgeAgentClient`: one prompt in on stdin, one reply out on stdout, through
   `forge-agent --ask` (browser chat UI, no API key).
 - `build_clients()` — the council now honours the `model:` names in `config/council.yaml`.

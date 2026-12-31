@@ -8,6 +8,7 @@ import pytest
 from mantrana.clients import (
     FakeClient,
     ForgeAgentClient,
+    ForgeChatClient,
     UnknownClientKind,
     build_client,
     build_clients,
@@ -21,6 +22,7 @@ def registry() -> dict[str, dict]:
     return {
         "fake-model": {"client": "fake"},
         "cli-model": {"client": "forge", "adapter": "deepseek", "timeout": 30},
+        "ask-model": {"client": "forge", "adapter": "deepseek", "timeout": 30, "chat": False},
         "no-adapter": {"client": "forge"},
         "broken-cli": {"client": "forge", "command": ""},
         "weird": {"client": "carrier-pigeon"},
@@ -39,17 +41,24 @@ def test_build_fake_client(registry: dict[str, dict]) -> None:
     assert isinstance(client, FakeClient)
 
 
-def test_build_forge_client(registry: dict[str, dict]) -> None:
+def test_build_forge_client_is_a_chat_thread_by_default(registry: dict[str, dict]) -> None:
     client = build_client("cli-model", "CRITIC", registry)
-    assert isinstance(client, ForgeAgentClient)
+    assert isinstance(client, ForgeChatClient)
     assert client.session == "CRITIC"
     assert client.model == "deepseek"
     assert client.timeout == 30.0
+    assert client.headless is False  # the window is the debate
+
+
+def test_chat_false_builds_the_one_shot_ask_client(registry: dict[str, dict]) -> None:
+    client = build_client("ask-model", "CRITIC", registry)
+    assert isinstance(client, ForgeAgentClient)
+    assert not isinstance(client, ForgeChatClient)
 
 
 def test_forge_client_defaults_model_to_registry_key(registry: dict[str, dict]) -> None:
     client = build_client("no-adapter", "SME", registry)
-    assert isinstance(client, ForgeAgentClient)
+    assert isinstance(client, ForgeChatClient)
     assert client.model == "no-adapter"
 
 
@@ -97,7 +106,9 @@ def test_build_clients_rejects_a_model_missing_from_the_registry() -> None:
 
 def test_build_argv_uses_the_ask_mode(tmp_path: Path) -> None:
     script = write_script(tmp_path, "print('hi')\n")
-    client = ForgeAgentClient(model="gemini", command=str(script), session="ARCHITECT")
+    client = ForgeAgentClient(
+        model="gemini", command=str(script), session="ARCHITECT", headless=True
+    )
     argv = client.build_argv()
     assert argv[0] == str(script)
     assert "--ask" in argv
@@ -175,14 +186,14 @@ def test_forge_client_with_empty_command_falls_back_to_the_default(
     registry: dict[str, dict],
 ) -> None:
     client = build_client("broken-cli", "SME", registry)
-    assert isinstance(client, ForgeAgentClient)
+    assert isinstance(client, ForgeChatClient)
     assert client.command == "forge-agent"
 
 
 def test_an_empty_adapter_falls_back_to_the_model_name(registry: dict[str, dict]) -> None:
     registry = {**registry, "empty-adapter": {"client": "forge", "adapter": ""}}
     client = build_client("empty-adapter", "SME", registry)
-    assert isinstance(client, ForgeAgentClient)
+    assert isinstance(client, ForgeChatClient)
     assert client.model == "empty-adapter"
 
 
@@ -191,5 +202,5 @@ def test_build_clients_builds_forge_clients_for_a_forge_model() -> None:
     config = CouncilConfig.load(root)
     registry = {"deepseek": {"client": "forge", "adapter": "deepseek", "timeout": 30}}
     clients = build_clients(config, registry)
-    assert all(isinstance(c, ForgeAgentClient) for c in clients.values())
+    assert all(isinstance(c, ForgeChatClient) for c in clients.values())
     assert clients["moderator"].model == "deepseek"
