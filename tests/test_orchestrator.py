@@ -450,3 +450,28 @@ def test_the_slug_does_not_cut_a_word_in_half(tmp_path: Path) -> None:
     writer = SessionWriter(tmp_path, "Design a loan management system with audit trail")
     assert writer.dir.name.endswith("with") or "-" not in writer.dir.name.rsplit("-", 1)[-1]
     assert "trai" not in writer.dir.name
+
+
+def test_a_missing_moderator_client_raises_a_clear_key_error(
+    root: Path, config: CouncilConfig
+) -> None:
+    clients = make_clients(config, {})
+    del clients["moderator"]
+    with pytest.raises(KeyError, match="moderator"):
+        asyncio.run(run_council("build a thing", config, root, clients))
+
+
+def test_a_bootstrap_reply_without_a_start_block_uses_the_default_panel(
+    root: Path, config: CouncilConfig
+) -> None:
+    script = {
+        "moderator": ["I think ARCHITECT and CRITIC should look at this.", "<final>done</final>"],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script))
+    )
+    assert final == "done"
+    assert any(e.who == "ARCHITECT" for e in log.entries)
+    assert any(e.who == "CRITIC" for e in log.entries)

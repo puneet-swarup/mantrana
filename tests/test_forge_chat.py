@@ -320,3 +320,32 @@ def test_a_closed_client_refuses_further_queries(tmp_path: Path) -> None:
             await client.query("q")
 
     asyncio.run(go())
+
+
+def test_chat_argv_passes_the_reply_budget(tmp_path: Path) -> None:
+    script = write_script(tmp_path, CHAT_SCRIPT)
+    client = ForgeChatClient(model="deepseek", command=str(script), timeout=900)
+    argv = client.build_argv()
+    assert argv[argv.index("--timeout") + 1] == "840"
+    assert "--chat" in argv
+
+
+def test_a_non_json_line_raises(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        """
+import sys
+for line in sys.stdin:
+    print("not json at all", flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> None:
+        try:
+            await client.query("q")
+        finally:
+            await client.close()
+
+    with pytest.raises(RuntimeError, match="non-JSON"):
+        asyncio.run(go())
