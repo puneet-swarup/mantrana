@@ -3,7 +3,6 @@ moderator:
   prompt: prompts/moderator.md
   catalog: prompts/role_catalog.md
   model: deepseek
-  fallback_model: qwen
   invariants:
     always_include: [CRITIC]
     per_domain:
@@ -39,9 +38,3 @@ loop:
   max_rounds: 3
   max_turns: 30
   log_trim_after: 15
-  pin: [role_catalog, problem_statement]
-
-alarms:
-  on_agent_unavailable: warning
-  on_max_rounds: critical
-  on_task_complete: success

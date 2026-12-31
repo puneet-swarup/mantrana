@@ -36,19 +36,19 @@ router.parse_start() extracts the tags. router.enforce_invariants() then unions 
 
 For each subsequent round the moderator reads the updated log and replies with either a routing line (an @NAME tag plus a question) or a final synthesis wrapped in final tags.
 
-If the reply contains a final block, the loop ends and returns the synthesis. If it routes to @CODER, the council phase ends and control passes to the tool-calling phase (Phase 2). Otherwise each targeted role is invoked in turn.
+If the reply contains a final block, the loop ends and returns the synthesis. If it routes to @CODER, the loop appends a SYSTEM note (the tool loop is Phase 2) and continues with the other targets. Invariants are enforced on every round, not only the bootstrap panel; the moderator's order is preserved. Otherwise each targeted role is invoked in turn.
 
 ### 3. Forced synthesis
 
 If the round budget (loop.max_rounds) or turn budget (loop.max_turns) is exhausted before the moderator closes, the orchestrator appends a SYSTEM entry and asks the moderator one final time for a synthesis.
 
-The council always terminates with a synthesis.
+The council always ends with a synthesis — or raises `MissingFinalError` if the moderator's final reply has no `<final>` block, rather than echoing a routing line as the answer.
 
 ## Invariants
 
 The moderator has judgment, but it is not trusted blindly. config/council.yaml defines invariants the router enforces on top of the moderator's choices.
 
-- always_include: roles that must appear in every opening panel (e.g. CRITIC).
+- always_include: roles that must appear in every round's panel (e.g. CRITIC).
 - per_domain: keyword-triggered rules. If the problem text matches any keyword, the listed roles are forced in (e.g. loan/payment/kyc implies COMPLIANCE).
 
 This keeps structural guarantees in config while letting the moderator adapt the panel to the problem.
@@ -60,7 +60,24 @@ log.py is the single source of truth for the session. Two kinds of entry:
 - Pinned: the role catalog and the problem statement. Always rendered.
 - Unpinned: moderator lines and agent responses. Trimmed to the most recent loop.log_trim_after entries when rendered.
 
-render() shows everything (used for the final printed log). render_trimmed() is what gets fed to models, keeping prompts bounded while preserving the pinned context.
+render() shows everything (used for the final printed log). render_trimmed() is what gets fed to models, keeping prompts bounded while preserving the pinned context. render_trimmed(exclude=('CATALOG',)) is what an agent gets: the role catalog is moderator-only material.
+
+Every `append()` also reaches the session writer (`Log.on_append`), so the
+transcript on disk is never behind the log: `sessions/<timestamp>-<slug>/`
+holds `session.json`, `transcript.jsonl`, `transcript.md` and `final.md`
+(docs/adr/0002-sessions-and-threads.md).
+
+### Threads and the human
+
+A threaded client (`ForgeChatClient`, forge-agent `--chat`) keeps the role's own
+chat open: the first turn carries the mandate, the problem and the debate so
+far; later turns carry only the entries added since that role last spoke
+(`ChatAgent.thread_prompt`). One-shot clients (fake, `--ask`) still receive
+the trimmed log every time.
+
+`run_council(..., human_input=...)` calls the hook before each route round; the
+line is appended as `[HUMAN]` and the moderator sees it. `main.py --interactive`
+wires it to stdin.
 
 ## The model seam
 
@@ -71,21 +88,20 @@ The entire dependency on an external model is one protocol:
         async def is_available(self) -> bool: ...
         async def close(self) -> None: ...
 
-Phase 0 ships FakeClient, which returns scripted responses with no network access. This lets the whole loop be tested deterministically.
+Three implementations sit behind the protocol today:
 
-Later phases add real implementations behind the same protocol:
+- FakeClient — scripted responses, no network access. The default for tests and the demo.
+- ForgeChatClient — the default live client: one long-lived `forge-agent --chat` process per role, one conversation kept across turns (docs/adr/0002).
+- ForgeAgentClient — `forge-agent --ask`, one prompt in on stdin and one reply out on stdout per call; the `chat: false` path.
 
-- Phase 1: an HTTP client (Google AI Studio free tier).
-- Phase 2: a browser client driving DeepSeek/ChatGPT/Gemini via Playwright, consistent with config/sites selectors.
+Both forge clients drive a web chat UI with no API key; forge-agent owns the browser and mantrana never drives one (docs/adr/0001-boundary.md). A local Ollama client is the next implementation to add.
 
 Because the orchestrator only depends on the protocol, no orchestration code changes when a real client is plugged in.
 
 ## Configuration
 
-- config/council.yaml: roles, models, loop budget, invariants, alarms
-- config/models.yaml: role to model binding (client kind + site)
-
-- config/sites/*.yaml: per-site DOM selectors and streaming rules
+- config/council.yaml: roles, models, loop budget, invariants
+- config/models.yaml: model name -> client kind (fake | forge) + forge adapter name
 - prompts/moderator.md: the moderator protocol
 - prompts/role_catalog.md: the full panel shown to the moderator
 - prompts/roles/*.md: one mandate per role

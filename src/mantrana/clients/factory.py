@@ -10,9 +10,11 @@ from typing import Any
 
 import yaml
 
+from ..config import CouncilConfig
 from .base import ModelClient
 from .fake import FakeClient
-from .subprocess_client import SubprocessClient
+from .forge_chat import ForgeChatClient
+from .forge_client import ForgeAgentClient
 
 
 class UnknownClientKind(ValueError):
@@ -44,16 +46,44 @@ def build_client(
     if kind == "fake":
         return FakeClient(role)
 
-    if kind == "subprocess":
-        command = spec.get("command")
-        if not command:
-            raise ValueError(f"Model {model!r} uses client 'subprocess' but has no 'command'")
-        return SubprocessClient(
+    if kind == "forge":
+        command = str(spec.get("command") or "forge-agent")
+        adapter = str(spec.get("adapter") or model)
+        timeout = float(spec.get("timeout", 900))
+        # The browser window is the debate: visible unless a model says otherwise.
+        headless = bool(spec.get("headless", False))
+        # chat (the default) keeps one long-lived thread per role; chat: false
+        # is one-shot `forge-agent --ask` per turn, re-sending the whole log.
+        if spec.get("chat", True):
+            return ForgeChatClient(
+                model=adapter,
+                command=command,
+                session=role,
+                working_dir=working_dir,
+                timeout=timeout,
+                headless=headless,
+            )
+        return ForgeAgentClient(
+            model=adapter,
             command=command,
             session=role,
-            role=role,
             working_dir=working_dir,
-            timeout=float(spec.get("timeout", 600)),
+            timeout=timeout,
+            headless=headless,
         )
 
     raise UnknownClientKind(f"Unknown client kind {kind!r} for model {model!r}")
+
+
+def build_clients(
+    config: CouncilConfig,
+    registry: dict[str, dict[str, Any]],
+    working_dir: Path | None = None,
+) -> dict[str, ModelClient]:
+    """One client per council role, from the `model:` names in council.yaml."""
+    clients: dict[str, ModelClient] = {
+        "moderator": build_client(config.moderator.model, "moderator", registry, working_dir)
+    }
+    for role, acfg in config.agents.items():
+        clients[role] = build_client(acfg.model, role, registry, working_dir)
+    return clients

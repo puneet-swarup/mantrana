@@ -16,3 +16,6 @@ build/
 .env.*
 !.env.example
 .forge-permissions.json
+
+# Council session transcripts
+sessions/

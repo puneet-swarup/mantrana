@@ -21,7 +21,6 @@ class ModeratorConfig(BaseModel):
     prompt: str
     catalog: str
     model: str
-    fallback_model: str | None = None
     invariants: Invariants = Invariants()
 
 
@@ -37,20 +36,12 @@ class LoopConfig(BaseModel):
     max_rounds: int = 3
     max_turns: int = 30
     log_trim_after: int = 15
-    pin: list[str] = []
-
-
-class AlarmConfig(BaseModel):
-    on_agent_unavailable: str = "warning"
-    on_max_rounds: str = "critical"
-    on_task_complete: str = "success"
 
 
 class CouncilConfig(BaseModel):
     moderator: ModeratorConfig
     agents: dict[str, AgentConfig]
     loop: LoopConfig
-    alarms: AlarmConfig
 
     @classmethod
     def load(cls, root: Path) -> "CouncilConfig":
