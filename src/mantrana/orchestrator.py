@@ -67,6 +67,14 @@ async def invoke_role(
     log.append(role, response.text)
 
 
+def strip_coder(targets: list[str], log: Log) -> list[str]:
+    """Drop @CODER and say why: its tool loop is Phase 2, the others still speak."""
+    if "CODER" not in targets:
+        return targets
+    log.append("SYSTEM", "CODER requested: the tool loop is Phase 2. Skipping CODER this round.")
+    return [t for t in targets if t != "CODER"]
+
+
 async def run_council(
     problem: str,
     config: CouncilConfig,
@@ -94,6 +102,7 @@ async def run_council(
     targets = router.parse_start(mod_reply)
     if not targets:
         targets = ["ARCHITECT", "CRITIC"]
+    targets = strip_coder(targets, log)
     targets = router.enforce_invariants(targets, problem)
 
     for target in targets:
@@ -113,19 +122,11 @@ async def run_council(
         if router.is_final(mod_reply):
             return router.extract_final(mod_reply), log
 
-        next_targets = router.parse_targets(mod_reply)
-
-        if "CODER" in next_targets:
-            # The tool loop is Phase 2. Note it, skip CODER, keep the rest.
-            log.append(
-                "SYSTEM", "CODER requested: the tool loop is Phase 2. Skipping CODER this round."
-            )
-            next_targets = [t for t in next_targets if t != "CODER"]
+        next_targets = strip_coder(router.parse_targets(mod_reply), log)
+        next_targets = router.enforce_invariants(next_targets, problem)
 
         if not next_targets:
             continue
-
-        next_targets = router.enforce_invariants(next_targets, problem)
 
         for target in next_targets:
             if exhausted():

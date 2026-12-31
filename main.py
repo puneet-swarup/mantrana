@@ -40,7 +40,6 @@ FAKE_SCRIPT: dict[str, list[str]] = {
         "Retention: 8 years minimum.",
         "COMPLIANCE: Nothing further — retention and reporting tables stand.",
     ],
-    "CODER": ["no code requested"],
 }
 
 
@@ -64,15 +63,14 @@ async def main() -> None:
     root = Path(__file__).parent
     config = CouncilConfig.load(root)
 
-    if args.live:
-        clients = build_clients(config, load_model_registry(root), root)
-    else:
-        clients = {
-            role: FakeClient(role, FAKE_SCRIPT.get(role, []))
-            for role in ["moderator", *config.agents.keys()]
-        }
-
     try:
+        if args.live:
+            clients = build_clients(config, load_model_registry(root), root)
+        else:
+            clients = {
+                role: FakeClient(role, FAKE_SCRIPT.get(role, []))
+                for role in ["moderator", *config.agents.keys()]
+            }
         final, log = await run_council(args.problem, config, root, clients)
     except (FileNotFoundError, KeyError, RuntimeError, TimeoutError, ValueError) as exc:
         raise SystemExit(f"council run failed: {exc}") from exc

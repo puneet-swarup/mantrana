@@ -18,7 +18,7 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 - The role catalog reached the moderator twice and every agent received it; now the moderator sees it once and agents not at all.
 - `max_turns` is checked inside the per-target loop, so the turn budget can actually stop a round.
 - A `@CODER` route no longer fabricates a CODER log entry or drops the other targets.
-- An unknown role is logged `UNAVAILABLE` and the council continues; a missing client no longer raises `KeyError`.
+- An unknown role is logged `UNAVAILABLE` and the council continues; a missing *agent* client is skipped instead of raising `KeyError` (a missing moderator client still raises).
 - Package imports use `mantrana.*` (tests: `pythonpath = ["src"]`).
 
 ### Removed

@@ -21,8 +21,8 @@ class ForgeAgentClient:
 
     def __init__(
         self,
+        model: str,
         command: str = "forge-agent",
-        model: str = "deepseek",
         session: str = "role",
         working_dir: Path | None = None,
         timeout: float = 900.0,

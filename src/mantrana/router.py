@@ -5,7 +5,7 @@ from collections.abc import Iterable
 
 from .config import CouncilConfig
 
-TARGET_RE = re.compile(r"@([A-Za-z][A-Za-z0-9_\-]*)")
+TARGET_RE = re.compile(r"(?<![\w.])@([A-Za-z][A-Za-z0-9_\-]*)")
 START_RE = re.compile(r"<start>(.*?)</start>", re.S)
 FINAL_RE = re.compile(r"<final>(.*?)</final>", re.S)
 

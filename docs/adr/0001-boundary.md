@@ -37,8 +37,8 @@ That is forge-agent's job. mantrana must not grow a second browser layer.
 4. **mantrana owns the deliberation layer**: router, log, roles, prompts,
    the council loop, workspace profiles, sessions and artifacts.
 
-5. **A workspace profile is a folder.** It is what makes the council
-   multi-domain:
+5. **A workspace profile is a folder** (the agreed next step — not built yet).
+   It is what makes the council multi-domain:
 
    ```text
    workspaces/<name>/
@@ -60,7 +60,8 @@ That is forge-agent's job. mantrana must not grow a second browser layer.
 ## Consequences
 
 - Running the browser path requires forge-agent on PATH (Node + a browser).
-  Running without it stays possible: `--fake` (scripted) and `OllamaClient`.
+  Running without it stays possible: `python main.py` uses the scripted FakeClient,
+  and a local Ollama client is the next client to add.
 - A single query costs one process launch plus one browser turn. If that
   latency hurts, the next step is a long-lived forge-agent mode behind the
   same client, not a Python transport.

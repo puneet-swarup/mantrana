@@ -97,7 +97,7 @@ def test_build_clients_rejects_a_model_missing_from_the_registry() -> None:
 
 def test_build_argv_uses_the_ask_mode(tmp_path: Path) -> None:
     script = write_script(tmp_path, "print('hi')\n")
-    client = ForgeAgentClient(command=str(script), model="gemini", session="ARCHITECT")
+    client = ForgeAgentClient(model="gemini", command=str(script), session="ARCHITECT")
     argv = client.build_argv()
     assert argv[0] == str(script)
     assert "--ask" in argv
@@ -108,7 +108,7 @@ def test_build_argv_uses_the_ask_mode(tmp_path: Path) -> None:
 
 def test_headless_can_be_turned_off(tmp_path: Path) -> None:
     script = write_script(tmp_path, "print('hi')\n")
-    client = ForgeAgentClient(command=str(script), headless=False)
+    client = ForgeAgentClient(model="deepseek", command=str(script), headless=False)
     assert "--headless" not in client.build_argv()
 
 
@@ -117,7 +117,7 @@ def test_query_sends_the_prompt_on_stdin_and_reads_the_reply(tmp_path: Path) -> 
         tmp_path,
         "import sys\nprint('REPLY:' + sys.stdin.read().strip())\n",
     )
-    client = ForgeAgentClient(command=str(script))
+    client = ForgeAgentClient(model="deepseek", command=str(script))
     assert asyncio.run(client.query("hello council")) == "REPLY:hello council"
 
 
@@ -126,7 +126,7 @@ def test_stderr_does_not_leak_into_the_reply(tmp_path: Path) -> None:
         tmp_path,
         "import sys\nsys.stderr.write('noisy progress\\n')\nprint('the answer')\n",
     )
-    client = ForgeAgentClient(command=str(script))
+    client = ForgeAgentClient(model="deepseek", command=str(script))
     assert asyncio.run(client.query("q")) == "the answer"
 
 
@@ -135,27 +135,44 @@ def test_non_zero_exit_raises_with_stderr(tmp_path: Path) -> None:
         tmp_path,
         "import sys\nsys.stderr.write('browser launch failed\\n')\nsys.exit(1)\n",
     )
-    client = ForgeAgentClient(command=str(script))
+    client = ForgeAgentClient(model="deepseek", command=str(script))
     with pytest.raises(RuntimeError, match="browser launch failed"):
         asyncio.run(client.query("q"))
 
 
 def test_empty_reply_raises(tmp_path: Path) -> None:
     script = write_script(tmp_path, "import sys\nsys.stderr.write('nothing\\n')\n")
-    client = ForgeAgentClient(command=str(script))
+    client = ForgeAgentClient(model="deepseek", command=str(script))
     with pytest.raises(RuntimeError, match="empty reply"):
         asyncio.run(client.query("q"))
 
 
 def test_timeout_raises(tmp_path: Path) -> None:
     script = write_script(tmp_path, "import time\ntime.sleep(30)\n")
-    client = ForgeAgentClient(command=str(script), timeout=0.5)
+    client = ForgeAgentClient(model="deepseek", command=str(script), timeout=0.5)
     with pytest.raises(TimeoutError):
         asyncio.run(client.query("q"))
 
 
 def test_missing_command_is_reported() -> None:
-    client = ForgeAgentClient(command="definitely-not-a-real-cli-xyz")
+    client = ForgeAgentClient(model="deepseek", command="definitely-not-a-real-cli-xyz")
     assert asyncio.run(client.is_available()) is False
     with pytest.raises(FileNotFoundError):
         client.build_argv()
+
+
+def test_forge_client_with_empty_command_falls_back_to_the_default(
+    registry: dict[str, dict],
+) -> None:
+    client = build_client("broken-cli", "SME", registry)
+    assert isinstance(client, ForgeAgentClient)
+    assert client.command == "forge-agent"
+
+
+def test_build_clients_builds_forge_clients_for_a_forge_model() -> None:
+    root = Path(__file__).resolve().parent.parent
+    config = CouncilConfig.load(root)
+    registry = {"deepseek": {"client": "forge", "adapter": "deepseek", "timeout": 30}}
+    clients = build_clients(config, registry)
+    assert all(isinstance(c, ForgeAgentClient) for c in clients.values())
+    assert clients["moderator"].model == "deepseek"

@@ -110,3 +110,8 @@ def test_extract_final_strict_raises_when_missing(config: CouncilConfig) -> None
     with pytest.raises(MissingFinalError):
         r.extract_final("@CRITIC — more please", strict=True)
     assert r.extract_final("@CRITIC — more please") == "@CRITIC — more please"
+
+
+def test_an_email_address_is_not_a_target(config: CouncilConfig) -> None:
+    r = Router(config)
+    assert r.parse_targets("@ARCHITECT — ping bob@example.com") == ["ARCHITECT"]

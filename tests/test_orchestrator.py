@@ -186,3 +186,74 @@ def test_agent_prompt_does_not_carry_the_role_catalog(root: Path, config: Counci
     prompt = agent.build_prompt(log, "do it")
     assert "ROLE CATALOG" not in prompt
     assert "[PROBLEM]: the problem" in prompt
+
+
+def test_a_role_without_a_client_is_logged_unavailable(root: Path, config: CouncilConfig) -> None:
+    script = {
+        "moderator": ["<start>\n@SME — invariants?\n</start>", "<final>ok</final>"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    clients = {
+        role: FakeClient(role, script.get(role, []))
+        for role in ["moderator", "ARCHITECT", "CRITIC", "COMPLIANCE", "CODER"]
+    }
+    final, log = asyncio.run(run_council("build a thing", config, root, clients))
+    assert final == "ok"
+    assert any(e.who == "SME" and e.text == "UNAVAILABLE" for e in log.entries)
+
+
+def test_coder_in_bootstrap_is_skipped_with_a_system_note(
+    root: Path, config: CouncilConfig
+) -> None:
+    script = {
+        "moderator": [
+            "<start>\n@CODER — write it\n@ARCHITECT — design\n</start>",
+            "<final>done</final>",
+        ],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script))
+    )
+    assert final == "done"
+    assert any(e.who == "SYSTEM" and "CODER" in e.text for e in log.entries)
+    assert not any(e.who == "CODER" for e in log.entries)
+    assert any(e.who == "ARCHITECT" for e in log.entries)
+
+
+def test_a_coder_only_round_still_enforces_invariants(root: Path, config: CouncilConfig) -> None:
+    script = {
+        "moderator": [
+            "<start>\n@ARCHITECT — design\n</start>",
+            "@CODER — write it",
+            "<final>done</final>",
+        ],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c1", "CRITIC: c2"],
+    }
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script))
+    )
+    assert final == "done"
+    # round 2 named only CODER; CODER is skipped and the invariants still put CRITIC in
+    assert sum(1 for e in log.entries if e.who == "CRITIC") == 2
+
+
+def test_a_round_with_no_targets_still_enforces_invariants(
+    root: Path, config: CouncilConfig
+) -> None:
+    script = {
+        "moderator": [
+            "<start>\n@ARCHITECT — design\n</start>",
+            "Let me think about this for a moment.",
+            "<final>done</final>",
+        ],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c1", "CRITIC: c2"],
+    }
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script))
+    )
+    assert final == "done"
+    assert sum(1 for e in log.entries if e.who == "CRITIC") == 2

@@ -42,13 +42,13 @@ If the reply contains a final block, the loop ends and returns the synthesis. If
 
 If the round budget (loop.max_rounds) or turn budget (loop.max_turns) is exhausted before the moderator closes, the orchestrator appends a SYSTEM entry and asks the moderator one final time for a synthesis.
 
-The council always terminates with a synthesis.
+The council always ends with a synthesis — or raises `MissingFinalError` if the moderator's final reply has no `<final>` block, rather than echoing a routing line as the answer.
 
 ## Invariants
 
 The moderator has judgment, but it is not trusted blindly. config/council.yaml defines invariants the router enforces on top of the moderator's choices.
 
-- always_include: roles that must appear in every opening panel (e.g. CRITIC).
+- always_include: roles that must appear in every round's panel (e.g. CRITIC).
 - per_domain: keyword-triggered rules. If the problem text matches any keyword, the listed roles are forced in (e.g. loan/payment/kyc implies COMPLIANCE).
 
 This keeps structural guarantees in config while letting the moderator adapt the panel to the problem.
@@ -60,7 +60,7 @@ log.py is the single source of truth for the session. Two kinds of entry:
 - Pinned: the role catalog and the problem statement. Always rendered.
 - Unpinned: moderator lines and agent responses. Trimmed to the most recent loop.log_trim_after entries when rendered.
 
-render() shows everything (used for the final printed log). render_trimmed() is what gets fed to models, keeping prompts bounded while preserving the pinned context.
+render() shows everything (used for the final printed log). render_trimmed() is what gets fed to models, keeping prompts bounded while preserving the pinned context. render_trimmed(exclude=('CATALOG',)) is what an agent gets: the role catalog is moderator-only material.
 
 ## The model seam
 
