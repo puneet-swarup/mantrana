@@ -349,3 +349,101 @@ for line in sys.stdin:
 
     with pytest.raises(RuntimeError, match="non-JSON"):
         asyncio.run(go())
+
+
+def test_concurrent_queries_do_not_overlap(tmp_path: Path) -> None:
+    """The lock must keep one prompt in flight at a time, not just order replies."""
+    script = write_script(tmp_path, CHAT_SCRIPT)
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    active = 0
+    overlap = False
+    original = client._query
+
+    async def slow_query(prompt: str) -> str:
+        nonlocal active, overlap
+        active += 1
+        if active > 1:
+            overlap = True
+        try:
+            await asyncio.sleep(0.05)
+            return await original(prompt)
+        finally:
+            active -= 1
+
+    client._query = slow_query  # type: ignore[method-assign]
+
+    async def go() -> list[str]:
+        results = await asyncio.gather(client.query("one"), client.query("two"))
+        await client.close()
+        return list(results)
+
+    one, two = asyncio.run(go())
+    assert overlap is False
+    assert one.endswith("|one")
+    assert two.endswith("|two")
+
+
+def test_an_empty_reply_raises(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        """
+import json, sys
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(json.dumps({"id": msg.get("id"), "reply": "   "}), flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> None:
+        try:
+            await client.query("q")
+        finally:
+            await client.close()
+
+    with pytest.raises(RuntimeError, match="empty reply"):
+        asyncio.run(go())
+
+
+def test_a_dead_child_error_quotes_its_stderr(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        """
+import sys
+sys.stderr.write("boom: no browser here\\n")
+sys.exit(1)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> None:
+        try:
+            await client.query("q")
+        finally:
+            await client.close()
+
+    with pytest.raises(RuntimeError, match="boom: no browser here"):
+        asyncio.run(go())
+
+
+def test_a_threaded_agent_with_no_new_entries_sends_only_the_ask() -> None:
+    from mantrana.agents import ChatAgent
+    from mantrana.config import AgentConfig
+    from mantrana.log import Log
+
+    client = ThreadedFake()
+    agent = ChatAgent("ARCHITECT", AgentConfig(prompt="p.md", model="m"), "MANDATE", client)
+    log = Log()
+    log.pin("PROBLEM", "the problem")
+
+    async def go() -> None:
+        await agent.respond(log, "first ask")
+        await agent.respond(log, "second ask")  # nothing new in the log
+
+    asyncio.run(go())
+    second = client.prompts[1]
+    assert "MANDATE" not in second
+    assert "the problem" not in second
+    assert "Since your last turn" not in second
+    assert "second ask" in second

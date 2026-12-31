@@ -475,3 +475,57 @@ def test_a_bootstrap_reply_without_a_start_block_uses_the_default_panel(
     assert final == "done"
     assert any(e.who == "ARCHITECT" for e in log.entries)
     assert any(e.who == "CRITIC" for e in log.entries)
+
+
+def test_max_turns_stops_a_later_round_mid_targets(root: Path, config: CouncilConfig) -> None:
+    config.loop.max_turns = 5
+    script = {
+        "moderator": [
+            "<start>\n@ARCHITECT — design\n</start>",
+            "@ARCHITECT — follow up",
+            "<final>forced</final>",
+        ],
+        "ARCHITECT": ["ARCHITECT: one", "ARCHITECT: two"],
+        "CRITIC": ["CRITIC: one"],
+    }
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script))
+    )
+    assert final == "forced"
+    # turns: moderator(1) ARCHITECT(2) CRITIC(3) moderator(4) ARCHITECT(5) -> CRITIC skipped
+    assert sum(1 for e in log.entries if e.who == "ARCHITECT") == 2
+    assert sum(1 for e in log.entries if e.who == "CRITIC") == 1
+
+
+def test_the_moderator_prompt_lists_the_configured_roles(root: Path, config: CouncilConfig) -> None:
+    script = {
+        "moderator": ["<start>\n@ARCHITECT — design\n</start>", "<final>done</final>"],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    clients = make_clients(config, script)
+    asyncio.run(run_council("build a thing", config, root, clients))
+    first_prompt = clients["moderator"].calls[0]
+    assert "## Configured roles" in first_prompt
+    assert "ARCHITECT" in first_prompt and "CRITIC" in first_prompt
+
+
+def test_ask_for_falls_back_to_a_generic_question() -> None:
+    from mantrana.orchestrator import ask_for
+
+    assert ask_for("@CRITIC — tear this apart", "ARCHITECT") == (
+        "Address the current problem from your role as ARCHITECT."
+    )
+    assert ask_for("@ARCHITECT — design it", "ARCHITECT") == "@ARCHITECT — design it"
+
+
+def test_session_json_records_the_problem_and_the_settings(tmp_path: Path) -> None:
+    from mantrana.session import SessionWriter
+
+    writer = SessionWriter(
+        tmp_path, "build a thing", settings={"models": {"moderator": "deepseek"}}
+    )
+    data = json.loads((writer.dir / "session.json").read_text())
+    assert data["problem"] == "build a thing"
+    assert data["settings"]["models"]["moderator"] == "deepseek"
+    assert data["started_at"]

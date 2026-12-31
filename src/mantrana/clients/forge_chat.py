@@ -109,7 +109,12 @@ class ForgeChatClient:
         except ProcessLookupError:
             pass
         if self._stderr_task is not None:
-            self._stderr_task.cancel()
+            # Let the drain task finish reading the child's last words, so the
+            # error message can quote them.
+            try:
+                await asyncio.wait_for(asyncio.shield(self._stderr_task), timeout=0.5)
+            except (asyncio.TimeoutError, asyncio.CancelledError):
+                self._stderr_task.cancel()
             self._stderr_task = None
 
     async def _query(self, prompt: str) -> str:
