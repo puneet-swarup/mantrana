@@ -2,9 +2,13 @@ import asyncio
 from pathlib import Path
 
 import pytest
-from src.mantrana.clients.fake import FakeClient
-from src.mantrana.config import CouncilConfig
-from src.mantrana.orchestrator import run_council
+
+from mantrana.agents import ChatAgent
+from mantrana.clients.fake import FakeClient
+from mantrana.config import CouncilConfig
+from mantrana.log import Log
+from mantrana.orchestrator import build_moderator_prompt, run_council
+from mantrana.router import MissingFinalError
 
 SCRIPT: dict[str, list[str]] = {
     "moderator": [
@@ -50,3 +54,135 @@ def test_council_pins_problem_and_catalog(root: Path, config: CouncilConfig) -> 
     who = {e.who for e in pinned}
     assert "PROBLEM" in who
     assert "CATALOG" in who
+
+
+# ── invariants, budgets, CODER, strict final, prompt hygiene ────────────────
+
+
+def make_clients(config: CouncilConfig, script: dict[str, list[str]]) -> dict[str, FakeClient]:
+    return {
+        role: FakeClient(role, script.get(role, []))
+        for role in ["moderator", *config.agents.keys()]
+    }
+
+
+def test_invariants_bind_every_round_not_only_bootstrap(root: Path, config: CouncilConfig) -> None:
+    script = {
+        "moderator": [
+            "<start>\n@ARCHITECT — design\n</start>",
+            "@ARCHITECT — follow up",
+            "<final>done</final>",
+        ],
+        "ARCHITECT": ["ARCHITECT: one", "ARCHITECT: two"],
+        "CRITIC": ["CRITIC: c1", "CRITIC: c2"],
+        "COMPLIANCE": ["COMPLIANCE: r1", "COMPLIANCE: r2"],
+    }
+    final, log = asyncio.run(
+        run_council("design a loan system", config, root, make_clients(config, script))
+    )
+    assert final == "done"
+    # round 2 named only ARCHITECT; the invariants still put CRITIC and COMPLIANCE in
+    assert sum(1 for e in log.entries if e.who == "COMPLIANCE") == 2
+    assert sum(1 for e in log.entries if e.who == "CRITIC") == 2
+
+
+def test_max_turns_stops_the_loop_mid_round(root: Path, config: CouncilConfig) -> None:
+    config.loop.max_turns = 2
+    script = {
+        "moderator": [
+            "<start>\n@ARCHITECT — design\n@CRITIC — critique\n</start>",
+            "<final>forced</final>",
+        ],
+        "ARCHITECT": ["ARCHITECT: a"],
+        "CRITIC": ["CRITIC: b"],
+    }
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script))
+    )
+    assert final == "forced"
+    # moderator reply = turn 1, ARCHITECT = turn 2 -> CRITIC is skipped
+    assert not any(e.who == "CRITIC" for e in log.entries)
+
+
+def test_coder_request_is_logged_as_system_and_other_targets_still_speak(
+    root: Path, config: CouncilConfig
+) -> None:
+    script = {
+        "moderator": [
+            "<start>\n@ARCHITECT — design\n</start>",
+            "@CODER — write it\n@ARCHITECT — review the shape",
+            "<final>done</final>",
+        ],
+        "ARCHITECT": ["ARCHITECT: a", "ARCHITECT: b"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script))
+    )
+    assert final == "done"
+    assert any(e.who == "SYSTEM" and "CODER" in e.text for e in log.entries)
+    assert not any(e.who == "CODER" for e in log.entries)
+    assert sum(1 for e in log.entries if e.who == "ARCHITECT") == 2
+
+
+def test_missing_final_raises_instead_of_echoing_the_routing_line(
+    root: Path, config: CouncilConfig
+) -> None:
+    script = {
+        "moderator": [
+            "<start>\n@ARCHITECT — design\n</start>",
+            "@ARCHITECT — one",
+            "@ARCHITECT — two",
+            "@ARCHITECT — still no final block",
+        ],
+        "ARCHITECT": ["ARCHITECT: a", "ARCHITECT: b", "ARCHITECT: c"],
+    }
+    with pytest.raises(MissingFinalError):
+        asyncio.run(run_council("build a thing", config, root, make_clients(config, script)))
+
+
+def test_unknown_role_is_logged_unavailable_and_the_council_continues(
+    root: Path, config: CouncilConfig
+) -> None:
+    script = {
+        "moderator": ["<start>\n@PM — what is the scope?\n</start>", "<final>done</final>"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    final, log = asyncio.run(
+        run_council("build a thing", config, root, make_clients(config, script))
+    )
+    assert final == "done"
+    assert any(e.who == "PM" and e.text == "UNAVAILABLE" for e in log.entries)
+
+
+def test_parametric_role_runs_as_its_base_role(root: Path, config: CouncilConfig) -> None:
+    script = {
+        "moderator": [
+            "<start>\n@SME-payments — what are the invariants?\n</start>",
+            "<final>ok</final>",
+        ],
+        "SME": ["SME: invariants"],
+        "CRITIC": ["CRITIC: c"],
+    }
+    _, log = asyncio.run(run_council("build a thing", config, root, make_clients(config, script)))
+    assert any(e.who == "SME-PAYMENTS" and e.text == "SME: invariants" for e in log.entries)
+
+
+def test_moderator_sees_the_catalog_once(root: Path, config: CouncilConfig) -> None:
+    log = Log(trim_after=config.loop.log_trim_after)
+    log.pin("CATALOG", config.read_catalog(root))
+    log.pin("PROBLEM", "x")
+    prompt = build_moderator_prompt(config, root, log, "bootstrap")
+    assert prompt.count("# ROLE CATALOG") == 1
+
+
+def test_agent_prompt_does_not_carry_the_role_catalog(root: Path, config: CouncilConfig) -> None:
+    log = Log()
+    log.pin("CATALOG", config.read_catalog(root))
+    log.pin("PROBLEM", "the problem")
+    agent = ChatAgent(
+        "ARCHITECT", config.agents["ARCHITECT"], "ARCHITECT PROMPT", FakeClient("ARCHITECT")
+    )
+    prompt = agent.build_prompt(log, "do it")
+    assert "ROLE CATALOG" not in prompt
+    assert "[PROBLEM]: the problem" in prompt

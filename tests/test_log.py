@@ -1,4 +1,4 @@
-from src.mantrana.log import Log
+from mantrana.log import Log
 
 
 def test_append_and_render() -> None:
@@ -36,3 +36,16 @@ def test_pinned_kept_in_original_position() -> None:
     rendered = log.render_trimmed()
     assert rendered.index("first") < rendered.index("pinned")
     assert rendered.index("pinned") < rendered.index("second")
+
+
+def test_render_trimmed_can_exclude_a_pinned_entry() -> None:
+    log = Log()
+    log.pin("CATALOG", "the role catalog")
+    log.pin("PROBLEM", "the goal")
+    log.append("MODERATOR", "hi")
+    full = log.render_trimmed()
+    without_catalog = log.render_trimmed(exclude=("CATALOG",))
+    assert "the role catalog" in full
+    assert "the role catalog" not in without_catalog
+    assert "the goal" in without_catalog
+    assert "[MODERATOR]: hi" in without_catalog
