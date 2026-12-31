@@ -5,9 +5,8 @@ Mantrana is built in phases. Each phase is independently testable and leaves the
 | Phase | Status | What |
 |:---:|:---:|---|
 | 0 | Done | Orchestrator skeleton, fake client, full loop validation |
-| 1 | Done | Real model behind the client seam: ForgeAgentClient (forge-agent --ask) + wired factory |
+| 1 | Done | Real model behind the client seam (ForgeChatClient / ForgeAgentClient), wired factory, sessions on disk, chat threads, human pause (ADR 0002) |
 | 2 | Planned | CODER tool loop |
-
 | 3 | Planned | Multi-model diversity: Qwen, Gemini, Claude |
 | 4 | Planned | Codex-like features: file tree, diff view, plan mode |
 
@@ -52,7 +51,7 @@ Exit criteria: @CODER writes a file in the workspace and logs the call; nothing 
 
 Goal: bind different roles to different models so the council is diverse by construction.
 
-- Add adapters for Qwen, Gemini, and Claude.
+- Add adapters for Gemini and Claude (qwen is bound in config/models.yaml; forge-agent supplies the adapter).
 - Route each role to a model via config/models.yaml.
 
 - Optional per-role fallback models when a primary is unavailable.

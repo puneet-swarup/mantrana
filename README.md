@@ -10,7 +10,6 @@ Multiple LLMs debate a problem from distinct roles — SME, Architect, Critic,
 Compliance, Coder — guided by a moderator that decides who speaks next.
 
 [![CI](https://github.com/puneet-swarup/mantrana/actions/workflows/ci.yml/badge.svg)](https://github.com/puneet-swarup/mantrana/actions/workflows/ci.yml)
-[![CodeQL](https://github.com/puneet-swarup/mantrana/actions/workflows/security.yml/badge.svg)](https://github.com/puneet-swarup/mantrana/actions/workflows/security.yml)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue.svg)](https://www.python.org/downloads/)
 [![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)](https://github.com/astral-sh/ruff)
@@ -102,8 +101,11 @@ panel is available.
 
 ## Role catalog
 
-Mantrana ships with **~35 named roles** plus **3 parametric patterns**,
-organized by mandate:
+The role catalog names 37 roles in seven groups plus **3 parametric patterns**,
+organized by mandate. Five of them ship with a mandate prompt
+(`prompts/roles/`: SME, ARCHITECT, CRITIC, COMPLIANCE, CODER) and are bound in
+`config/council.yaml`; any other catalog role needs a prompt file and a YAML
+stanza before the moderator can use it:
 
 | Group | Roles |
 |---|---|
@@ -117,7 +119,7 @@ organized by mandate:
 | **Parametric** | `@SME-{domain}`, `@REGION-{geo}`, `@INDUSTRY-{vertical}` |
 
 Roles are defined by **prompt files**, not code. Adding a role is adding a
-markdown file.
+markdown file and a stanza in `config/council.yaml`.
 
 ---
 
@@ -157,8 +159,8 @@ python main.py
 # One visible browser window per role; each role keeps its chat thread across turns.
 python main.py --live
 
-# Watch the debate live — the transcript is written as the run goes
-tail -f sessions/<timestamp>-<slug>/transcript.md
+# Watch the debate live — the run prints the transcript path as it starts
+tail -f <the Transcript: path the run printed>
 
 # Pause between rounds: type guidance, Enter to continue, 'quit' to stop
 python main.py --live --interactive
@@ -180,8 +182,11 @@ COUNCIL LOG
 </start>
 [ARCHITECT]: ARCHITECT: Separate domain into three aggregates...
 [CRITIC]: CRITIC: Event sourcing adds replay cost...
+[COMPLIANCE]: COMPLIANCE: RBI requires monthly snapshots...
 [MODERATOR]: @SME — what are the domain invariants I should not get wrong?
 [SME]: SME: Invariants — each transaction is atomic...
+[CRITIC]: CRITIC: Replay cost is the only open question...
+[COMPLIANCE]: COMPLIANCE: Nothing further — retention and reporting tables stand.
 [MODERATOR]: <final>Council converged on a modular, event-sourced design...
 ======================================================================
 ```
@@ -201,7 +206,8 @@ mantrana/
 │   ├── router.py        # @NAME parsing, invariant enforcement
 │   ├── agents.py        # ChatAgent, ToolAgent
 │   ├── orchestrator.py  # The council loop
-│   └── clients/         # ModelClient protocol + implementations
+│   ├── session.py       # Session transcript on disk (transcript.jsonl/.md, final.md)
+│   └── clients/         # ModelClient protocol + implementations (fake, forge chat/ask)
 ├── tests/               # Unit tests
 ├── docs/                # Architecture, phases, ADRs
 └── main.py              # Entry point
@@ -233,7 +239,7 @@ human can interrupt, correct, or redirect at any turn.
 ## Engineering practices
 - CI: lint (ruff), type-check (mypy), test matrix (Python 3.10–3.12)
 
-- Security: CodeQL static analysis, secret scanning with push protection,
+- Security: CodeQL default setup (GitHub), secret scanning with push protection,
 Dependabot alerts, dependency review on every PR
 
 - Governance: branch ruleset on main, CODEOWNERS, PR templates,
@@ -245,13 +251,13 @@ fake clients for the model layer
 ## Documentation
 - [Architecture](docs/architecture.md) — how the pieces fit together
 - [Phases](docs/phases.md) — roadmap and current status
-- [Contributing](contributing.md) — setup, commit conventions, PR process
+- [Contributing](CONTRIBUTING.md) — setup, commit conventions, PR process
 - [Security Policy](.github/SECURITY.md) — vulnerability disclosure
-- [Changelog](changelog.md) — release history
+- [Changelog](CHANGELOG.md) — release history
 
 ## Contributing
-Contributions are welcome. Please read [CONTRIBUTING.md](contributing.md)
-and the [Code of Conduct](code_of_conduct.md) before opening a PR.
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md)
+and the [Code of Conduct](CODE_OF_CONDUCT.md) before opening a PR.
 
 Good first issues are tagged good first issue.
 Issues are grouped by phase — pick the phase that matches your interest.

@@ -50,7 +50,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--live",
         action="store_true",
-        help="use the model bindings in config/models.yaml (forge-agent) instead of the fake script",
+        help="use the config/models.yaml bindings (forge-agent) instead of the fake script",
     )
     parser.add_argument(
         "--problem",
@@ -70,20 +70,20 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def make_human_input() -> Callable[[int], str | None]:
+def make_human_input(transcript: Path) -> Callable[[int], str | None]:
     """Ask the human between rounds; the line is appended to the log as [HUMAN]."""
 
     def human_input(round_number: int) -> str | None:
         print(
             f"\n--- round {round_number} --- press Enter to continue, "
-            "type guidance, or 'quit' to stop:"
+            f"type guidance, or 'quit' to stop. Live view: {transcript}"
         )
         try:
             line = input("> ").strip()
         except EOFError:
             return None
         if line.lower() == "quit":
-            raise SystemExit("stopped by the human; the transcript is in the session directory")
+            raise SystemExit(f"stopped by the human. Transcript: {transcript}")
         return line or None
 
     return human_input
@@ -96,10 +96,16 @@ async def main() -> None:
 
     models = {"moderator": config.moderator.model}
     models.update({role: acfg.model for role, acfg in config.agents.items()})
-    writer = SessionWriter(
-        Path(args.sessions_dir), args.problem, settings={"models": models, "live": args.live}
-    )
-    human = make_human_input() if args.interactive else None
+    settings = {"models": models, "live": args.live, "interactive": args.interactive}
+
+    try:
+        writer = SessionWriter(Path(args.sessions_dir), args.problem, settings=settings)
+    except OSError as exc:
+        raise SystemExit(f"council run failed: cannot write the session: {exc}") from exc
+
+    # Printed before the run starts, so `tail -f` can be pointed at it.
+    print(f"Transcript: {writer.md_path}")
+    human = make_human_input(writer.md_path) if args.interactive else None
 
     try:
         if args.live:
@@ -115,7 +121,6 @@ async def main() -> None:
     except (FileNotFoundError, KeyError, RuntimeError, TimeoutError, ValueError) as exc:
         raise SystemExit(f"council run failed: {exc} (transcript: {writer.md_path})") from exc
 
-    print(f"Transcript: {writer.md_path}")
     print(f"Final:      {writer.final_path}")
 
     print("=" * 70)

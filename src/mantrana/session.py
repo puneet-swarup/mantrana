@@ -20,7 +20,10 @@ from typing import Any
 
 def _slug(text: str, limit: int = 40) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
-    return slug[:limit].strip("-") or "council"
+    if len(slug) > limit:
+        # cut on a word boundary, not in the middle of one
+        slug = slug[:limit].rsplit("-", 1)[0]
+    return slug or "council"
 
 
 class SessionWriter:
@@ -43,6 +46,8 @@ class SessionWriter:
             raise RuntimeError(f"could not create a session directory under {sessions_root}")
         self.jsonl_path = self.dir / "transcript.jsonl"
         self.md_path = self.dir / "transcript.md"
+        # The file exists from the start, even if the run dies before any entry.
+        self.jsonl_path.touch()
         self.final_path = self.dir / "final.md"
 
         (self.dir / "session.json").write_text(

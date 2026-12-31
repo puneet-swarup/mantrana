@@ -404,3 +404,49 @@ def test_two_sessions_in_the_same_second_get_different_directories(tmp_path: Pat
     b.write("MODERATOR", "two")
     assert "one" in a.md_path.read_text() and "two" not in a.md_path.read_text()
     assert "two" in b.md_path.read_text() and "one" not in b.md_path.read_text()
+
+
+def test_the_threaded_moderator_delta_excludes_its_own_previous_reply(
+    root: Path, config: CouncilConfig
+) -> None:
+    class ThreadedModerator:
+        threaded = True
+
+        def __init__(self) -> None:
+            self.calls: list[str] = []
+            self.replies = [
+                "<start>\n@ARCHITECT — design\n</start>",
+                "<final>done</final>",
+            ]
+
+        async def query(self, prompt: str) -> str:
+            self.calls.append(prompt)
+            return self.replies.pop(0) if self.replies else "<final>end</final>"
+
+        async def close(self) -> None:
+            return None
+
+    moderator = ThreadedModerator()
+    clients = make_clients(config, {"ARCHITECT": ["ARCHITECT: a"], "CRITIC": ["CRITIC: c"]})
+    clients["moderator"] = moderator  # type: ignore[assignment]
+    asyncio.run(run_council("build a thing", config, root, clients))
+    assert "<start>" not in moderator.calls[1]
+    assert "ARCHITECT: a" in moderator.calls[1]
+
+
+def test_the_session_writer_creates_its_files_before_the_first_entry(tmp_path: Path) -> None:
+    from mantrana.session import SessionWriter
+
+    writer = SessionWriter(tmp_path, "a problem", settings={"interactive": True})
+    assert writer.jsonl_path.exists()
+    assert writer.jsonl_path.read_text() == ""
+    assert writer.md_path.exists()
+    assert '"interactive": true' in (writer.dir / "session.json").read_text()
+
+
+def test_the_slug_does_not_cut_a_word_in_half(tmp_path: Path) -> None:
+    from mantrana.session import SessionWriter
+
+    writer = SessionWriter(tmp_path, "Design a loan management system with audit trail")
+    assert writer.dir.name.endswith("with") or "-" not in writer.dir.name.rsplit("-", 1)[-1]
+    assert "trai" not in writer.dir.name

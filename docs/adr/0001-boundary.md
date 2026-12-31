@@ -10,7 +10,7 @@ Three repositories exist:
 - **mantrana** (this repo) — the deliberation engine: moderator routing, a shared
   conversation log, role agents, a model seam. Public.
 - **forge-agent** — an independent product: a CLI that drives web AI chat UIs
-  through browser automation (11 adapters, turn-boundary detection, sessions).
+  through browser automation (8 adapters, turn-boundary detection, sessions).
 - **ai-council** — the June–July 2026 predecessor: a debate engine plus a
   governance tree (`council-os`), project workspaces and runtime reports. Now
   archived.
@@ -24,10 +24,12 @@ That is forge-agent's job. mantrana must not grow a second browser layer.
    automation.** No selectors, no Playwright, no login handling in this repo.
    `config/sites/*.yaml` are deleted.
 
-2. **mantrana talks to a model through `ModelClient`.** The live client is
-   `ForgeAgentClient` — it runs `forge-agent --ask` as a subprocess, one query
-   per call (the browser path, no API key). A local Ollama client is the next
-   client to add; `FakeClient` stays for tests and the demo.
+2. **mantrana talks to a model through `ModelClient`.** The default live client
+   is `ForgeChatClient` — one long-lived `forge-agent --chat` process per role,
+   one conversation kept across turns (see ADR 0002). `ForgeAgentClient` runs
+   `forge-agent --ask` one query per call and is the `chat: false` path. A local
+   Ollama client is the next client to add; `FakeClient` stays for tests and
+   the demo.
 
 3. **forge-agent gains a generic single-turn mode, `--ask`.** It is a general
    capability of a chat driver, not a mantrana customisation: no
@@ -49,10 +51,10 @@ That is forge-agent's job. mantrana must not grow a second browser layer.
      sessions/           written by the session writer
    ```
 
-6. **What is ported from ai-council** (read-only source):
+6. **What is ported from ai-council** (read-only source): `SessionWriter`, as
+   `src/mantrana/session.py`. Planned for the workspace stage (not built yet):
    `OutcomeProfile`, `ArtifactSpec`, `OutcomeRegistry`, `ArtifactRenderer`,
-   `SessionWriter`, the seven-section response contract, and the ledger data
-   model.
+   the seven-section response contract and the ledger data model.
    **What is not ported**: the count-based consensus rule, the keyword
    member-performance scoring, the mock provider, and the whole `council-os`
    governance tree.

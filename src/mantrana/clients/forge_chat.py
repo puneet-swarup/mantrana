@@ -42,6 +42,7 @@ class ForgeChatClient:
         self._stderr_task: asyncio.Task[None] | None = None
         # One query in flight at a time: the wire is one reply per prompt.
         self._lock = asyncio.Lock()
+        self._closed = False
 
     def _resolve_command(self) -> str:
         resolved = shutil.which(self.command)
@@ -80,6 +81,7 @@ class ForgeChatClient:
     async def start(self) -> None:
         if self._proc is not None:
             return
+        self._stderr.clear()
         self._proc = await asyncio.create_subprocess_exec(
             *self.build_argv(),
             stdin=asyncio.subprocess.PIPE,
@@ -94,7 +96,25 @@ class ForgeChatClient:
         async with self._lock:
             return await self._query(prompt)
 
+    async def _discard_child(self) -> None:
+        """Kill and reap the child, so the next query starts a fresh process."""
+        proc = self._proc
+        self._proc = None
+        if proc is None:
+            return
+        try:
+            if proc.returncode is None:
+                proc.kill()
+            await proc.wait()
+        except ProcessLookupError:
+            pass
+        if self._stderr_task is not None:
+            self._stderr_task.cancel()
+            self._stderr_task = None
+
     async def _query(self, prompt: str) -> str:
+        if self._closed:
+            raise RuntimeError("forge-agent --chat client is closed")
         if self._proc is None:
             await self.start()
         proc = self._proc
@@ -107,6 +127,8 @@ class ForgeChatClient:
             proc.stdin.write(msg.encode("utf-8"))
             await proc.stdin.drain()
         except (BrokenPipeError, ConnectionResetError) as err:
+            # the child died between queries: reap it so the next query restarts
+            await self._discard_child()
             raise RuntimeError(
                 f"forge-agent --chat is gone (session={self.session!r}): {self._stderr_tail()}"
             ) from err
@@ -114,14 +136,16 @@ class ForgeChatClient:
         try:
             line = await asyncio.wait_for(proc.stdout.readline(), timeout=self.timeout)
         except asyncio.TimeoutError as err:
+            # The late reply would sit in the pipe and be read as the answer to
+            # the next prompt: kill the child so the next query starts clean.
+            await self._discard_child()
             raise TimeoutError(
                 f"forge-agent --chat did not answer in {self.timeout}s (session={self.session!r})"
             ) from err
 
         if not line:
             # the child died: reap it so the next query starts a fresh process
-            await proc.wait()
-            self._proc = None
+            await self._discard_child()
             raise RuntimeError(
                 f"forge-agent --chat exited (session={self.session!r}): {self._stderr_tail()}"
             )
@@ -130,6 +154,9 @@ class ForgeChatClient:
             data = json.loads(line.decode("utf-8", errors="replace"))
         except json.JSONDecodeError as err:
             raise RuntimeError(f"forge-agent --chat sent a non-JSON line: {line!r}") from err
+
+        if not isinstance(data, dict):
+            raise RuntimeError(f"forge-agent --chat sent a non-object line: {line!r}")
 
         if data.get("id") != msg_id:
             raise RuntimeError(
@@ -155,6 +182,7 @@ class ForgeChatClient:
             return False
 
     async def close(self) -> None:
+        self._closed = True
         proc = self._proc
         self._proc = None
         if proc is None:

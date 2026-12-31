@@ -1,8 +1,9 @@
 # Model bindings. Each key is a model name referenced by config/council.yaml.
 #
 # client: fake   -> deterministic scripted client (no dependencies)
-# client: forge  -> one prompt in, one reply out, through `forge-agent --ask`
-#                   (browser chat UI; forge-agent must be on PATH)
+# client: forge  -> the browser path: forge-agent on PATH, a chat UI, no API key.
+#                   chat: true (default) keeps one long-lived `forge-agent --chat`
+#                   thread per role; chat: false runs `forge-agent --ask` per turn.
 #
 # For forge clients:
 #   adapter:  the forge-agent model adapter (deepseek, gemini, qwen, sarvam, local, ...)

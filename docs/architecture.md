@@ -72,7 +72,7 @@ holds `session.json`, `transcript.jsonl`, `transcript.md` and `final.md`
 A threaded client (`ForgeChatClient`, forge-agent `--chat`) keeps the role's own
 chat open: the first turn carries the mandate, the problem and the debate so
 far; later turns carry only the entries added since that role last spoke
-(`ChatAgent._thread_prompt`). One-shot clients (fake, `--ask`) still receive
+(`ChatAgent.thread_prompt`). One-shot clients (fake, `--ask`) still receive
 the trimmed log every time.
 
 `run_council(..., human_input=...)` calls the hook before each route round; the
@@ -88,12 +88,13 @@ The entire dependency on an external model is one protocol:
         async def is_available(self) -> bool: ...
         async def close(self) -> None: ...
 
-Two implementations sit behind the protocol today:
+Three implementations sit behind the protocol today:
 
 - FakeClient — scripted responses, no network access. The default for tests and the demo.
-- ForgeAgentClient — runs `forge-agent --ask` as a subprocess: one prompt in on stdin, one reply out on stdout. That is the browser path (a web chat UI, no API key). forge-agent owns the browser; mantrana never drives one (see docs/adr/0001-boundary.md).
+- ForgeChatClient — the default live client: one long-lived `forge-agent --chat` process per role, one conversation kept across turns (docs/adr/0002).
+- ForgeAgentClient — `forge-agent --ask`, one prompt in on stdin and one reply out on stdout per call; the `chat: false` path.
 
-A local Ollama client is the next implementation to add.
+Both forge clients drive a web chat UI with no API key; forge-agent owns the browser and mantrana never drives one (docs/adr/0001-boundary.md). A local Ollama client is the next implementation to add.
 
 Because the orchestrator only depends on the protocol, no orchestration code changes when a real client is plugged in.
 

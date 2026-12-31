@@ -116,7 +116,8 @@ async def run_council(
                 moderator_seen,
                 moderator_turns,
             )
-        entries = log.entries[moderator_seen:]
+        # The moderator's own previous replies are already in its thread.
+        entries = [e for e in log.entries[moderator_seen:] if e.who != "MODERATOR"]
         next_seen = len(log.entries)
         first = moderator_turns == 0
         parts: list[str] = []

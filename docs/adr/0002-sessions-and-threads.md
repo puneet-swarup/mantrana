@@ -76,7 +76,7 @@ The pause is a callback (`human_input(round_number) -> str | None`) passed to
   only in memory.
 - Per-turn prompts shrink to the delta. The pinned problem and the role mandate
   are sent once per thread.
-- One browser window per role (visible). `--headless` remains for automation.
+- One browser window per role (visible). `headless: true` in `config/models.yaml` is the opt-out for CI.
 - A human typing directly into a role's chat window is *not* a supported
   channel: the orchestrator would read that message as the role's reply. Use
   the pause.

@@ -260,3 +260,63 @@ def test_two_queries_at_once_are_serialised(tmp_path: Path) -> None:
     one, two = asyncio.run(go())
     assert one.endswith("|one")
     assert two.endswith("|two")
+
+
+def test_a_timeout_kills_the_child_and_the_next_query_starts_fresh(tmp_path: Path) -> None:
+    marker = tmp_path / "started"
+    script = write_script(
+        tmp_path,
+        f"""
+import json, os, sys, time
+marker = {str(marker)!r}
+if not os.path.exists(marker):
+    open(marker, "w").write("1")
+    time.sleep(30)
+for line in sys.stdin:
+    msg = json.loads(line)
+    print(json.dumps({{"id": msg.get("id"), "reply": "fresh:" + msg["prompt"]}}), flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script), timeout=0.5)
+
+    async def go() -> str:
+        with pytest.raises(TimeoutError):
+            await client.query("q1")
+        reply = await client.query("q2")
+        await client.close()
+        return reply
+
+    assert asyncio.run(go()) == "fresh:q2"
+
+
+def test_a_non_object_line_raises_a_runtime_error(tmp_path: Path) -> None:
+    script = write_script(
+        tmp_path,
+        """
+import sys
+for line in sys.stdin:
+    print("12345", flush=True)
+""",
+    )
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> None:
+        try:
+            await client.query("q")
+        finally:
+            await client.close()
+
+    with pytest.raises(RuntimeError, match="non-object"):
+        asyncio.run(go())
+
+
+def test_a_closed_client_refuses_further_queries(tmp_path: Path) -> None:
+    script = write_script(tmp_path, CHAT_SCRIPT)
+    client = ForgeChatClient(model="deepseek", command=str(script))
+
+    async def go() -> None:
+        await client.close()
+        with pytest.raises(RuntimeError, match="closed"):
+            await client.query("q")
+
+    asyncio.run(go())
