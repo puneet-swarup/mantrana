@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in the council loop, a client, a workspace or the CLI did not do what it says.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected, and what you got instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. python main.py --workspace loan_management
+        2. ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: How was it run?
+      options:
+        - python main.py (fake clients)
+        - python main.py --live (forge-agent)
+        - python main.py --workspace <name>
+        - pytest
+        - something else
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Commit or version
+      description: The commit SHA or tag you ran.
+      placeholder: "fb06566"
+    validations:
+      required: true
+
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "3.12"
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Relevant output
+      description: The error text and, when the run printed one, the Transcript path. Never paste secrets or API keys.
+      render: text

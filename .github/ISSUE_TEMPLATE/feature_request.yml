@@ -1,0 +1,39 @@
+name: Feature request
+description: A new role, a workspace, a client, or a change to the loop.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: The situation, not the solution.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+      description: A role, a workspace, a client, a config option — and how you would use it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What else did you consider?
+      description: The alternative you rejected, and why. A decision needs one.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - the council loop (orchestrator, router, agents)
+        - a client (forge-agent chat/ask, fake)
+        - workspaces, outcomes, artifacts
+        - sessions and the transcript
+        - docs and tooling
+        - something else
+    validations:
+      required: true
