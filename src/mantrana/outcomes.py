@@ -13,6 +13,7 @@ profile is a JSON file in the workspace's `outcomes/` directory:
 """
 
 import json
+import re
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -31,6 +32,9 @@ class OutcomeProfile(BaseModel):
     artifacts: list[ArtifactSpec] = []
 
 
+_ID = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
 class OutcomeRegistry:
     """The outcome profiles of one workspace (its `outcomes/` directory)."""
 
@@ -43,6 +47,10 @@ class OutcomeRegistry:
         return sorted(p.stem for p in self.outcomes_dir.glob("*.json"))
 
     def load(self, profile_id: str) -> OutcomeProfile:
+        if not _ID.match(profile_id):
+            raise ValueError(
+                f"outcome id {profile_id!r} must be a plain name (letters, digits, _ and -)"
+            )
         path = self.outcomes_dir / f"{profile_id}.json"
         if not path.exists():
             known = ", ".join(self.names()) or "none"

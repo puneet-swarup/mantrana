@@ -43,8 +43,7 @@ FAKE_SCRIPT: dict[str, list[str]] = {
         "RISKS: day-count basis and rounding have no written rule yet.\n"
         "RECOMMENDATION: write the day-count and rounding rule before any code.\n"
         "CONFIDENCE: high",
-        "SME: POSITION: day-count basis and rounding still need a written rule.\n"
-        "CONFIDENCE: high",
+        "SME: POSITION: day-count basis and rounding still need a written rule.\nCONFIDENCE: high",
     ],
     "COMPLIANCE": [
         "COMPLIANCE: POSITION: RBI requires monthly snapshots for restructured loans. "

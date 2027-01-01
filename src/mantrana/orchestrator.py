@@ -81,6 +81,30 @@ def strip_coder(targets: list[str], log: Log) -> list[str]:
     return [t for t in targets if t != "CODER"]
 
 
+def _write_artifacts(
+    writer: SessionWriter,
+    log: Log,
+    problem: str,
+    final: str,
+    outcome: OutcomeProfile | None,
+    renderer: ArtifactRenderer | None,
+) -> None:
+    """Write ledger.json and the workspace's artifacts. Never raises.
+
+    The run has already converged and final.md is on disk; a missing template or
+    a bad output name is recorded as a SYSTEM line and the run still succeeds.
+    """
+    try:
+        ledger = Ledger.from_log([(e.who, e.text) for e in log.entries])
+        writer.write_ledger(ledger)
+        if outcome is not None and renderer is not None:
+            for artifact in renderer.render(outcome, problem, final, ledger):
+                writer.write_artifact(artifact.filename, artifact.content)
+    except Exception as exc:  # noqa: BLE001 - an artifact must never cost the synthesis
+        with suppress(Exception):
+            log.append("SYSTEM", f"artifact rendering failed: {exc}")
+
+
 async def run_council(
     problem: str,
     config: CouncilConfig,
@@ -203,14 +227,11 @@ async def run_council(
             final = router.extract_final(final_reply, strict=True)
     finally:
         # The synthesis is already in hand: write it before anything can hang
-        # or die in the client shutdown below.
+        # or die in the client shutdown below — and before the artifacts, so a
+        # broken template or output name can never cost the final.md.
         if writer is not None and final is not None:
-            ledger = Ledger.from_log([(e.who, e.text) for e in log.entries])
-            writer.write_ledger(ledger)
-            if outcome is not None and renderer is not None:
-                for artifact in renderer.render(outcome, problem, final, ledger):
-                    writer.write_artifact(artifact.filename, artifact.content)
             writer.write_final(final)
+            _write_artifacts(writer, log, problem, final, outcome, renderer)
         # A chat client holds a browser process open for the session: close it.
         for client in clients.values():
             close = getattr(client, "close", None)

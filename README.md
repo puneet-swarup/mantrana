@@ -248,7 +248,9 @@ A role can be asked for a **structured reply** with `contract:` in
 are parsed back into a ledger, and the workspace's artifact template is filled
 from it (`$problem`, `$final`, `$participants`, `$recommendations`, `$risks`,
 `$critiques`, `$confidence`, `$date`). A role without a contract answers
-free-form, as before.
+free-form, as before. A `contract:` name the parser does not know is a config
+error; an artifact that cannot be rendered is a SYSTEM line in the transcript,
+never a lost `final.md`.
 
 The session directory then holds `transcript.jsonl`, `transcript.md`,
 `ledger.json`, `artifacts/proposal.md` and `final.md`; `session.json` records

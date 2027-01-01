@@ -12,16 +12,23 @@ the artifact templates.
       sessions/               (where runs of this workspace can be written)
 
 The repo's own `config/` + `prompts/` are the `default` workspace: `--workspace`
-omitted (or `default`) loads them, and `config/outcomes/` +
-`config/templates/artifacts/` hold the default outcome and templates.
+omitted (or `default`) loads them. The default ships no outcome; if you add
+`outcome: <id>` to `config/council.yaml`, its profile goes in `config/outcomes/`
+and its templates in `config/templates/artifacts/` — the loader reads those two
+directories when the default config names an outcome.
 """
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
+
+import yaml
 
 from .artifacts import ArtifactRenderer
 from .config import CouncilConfig
 from .outcomes import OutcomeProfile, OutcomeRegistry
+
+_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
 
 
 @dataclass(frozen=True)
@@ -41,8 +48,19 @@ def available(repo_root: Path) -> list[str]:
     return sorted(p.name for p in workspaces.iterdir() if (p / "council.yaml").is_file())
 
 
+def _checked_name(name: str) -> str:
+    """A workspace name is a directory name under workspaces/ — nothing else."""
+    if not _NAME.match(name):
+        raise ValueError(
+            f"workspace name {name!r} must be a plain name (letters, digits, _ and -), not a path"
+        )
+    return name
+
+
 def load_workspace(repo_root: Path, name: str | None = None) -> Workspace:
     """Load the default workspace (the repo config) or `workspaces/<name>`."""
+    if name not in (None, "", "default"):
+        _checked_name(name)
     if name in (None, "", "default"):
         label = "default"
         root = repo_root
@@ -57,7 +75,10 @@ def load_workspace(repo_root: Path, name: str | None = None) -> Workspace:
             raise FileNotFoundError(
                 f"workspace {name!r} not found under {repo_root / 'workspaces'} (known: {known})"
             )
-        config = CouncilConfig.load_from(root)
+        try:
+            config = CouncilConfig.load_from(root)
+        except (yaml.YAMLError, TypeError) as exc:
+            raise ValueError(f"workspace {name!r}: bad council.yaml: {exc}") from exc
         outcomes_dir = root / "outcomes"
         templates_dir = root / "templates" / "artifacts"
 

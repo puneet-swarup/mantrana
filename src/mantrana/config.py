@@ -3,7 +3,9 @@
 from pathlib import Path
 
 import yaml
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
+
+from .contract import CANONICAL, canonical_section
 
 
 class InvariantRule(BaseModel):
@@ -32,6 +34,20 @@ class AgentConfig(BaseModel):
     tools: list[str] = []
     # optional structured reply: the section names the role must use
     contract: list[str] = []
+
+    @field_validator("contract")
+    @classmethod
+    def _known_sections(cls, value: list[str]) -> list[str]:
+        """A contract naming a section the parser cannot read is a config error."""
+        canonical: list[str] = []
+        for name in value:
+            resolved = canonical_section(name)
+            if resolved is None:
+                raise ValueError(
+                    f"unknown contract section {name!r} (known: {', '.join(CANONICAL)})"
+                )
+            canonical.append(resolved)
+        return canonical
 
 
 class LoopConfig(BaseModel):

@@ -211,3 +211,191 @@ def test_a_workspace_run_writes_the_ledger_and_renders_its_artifact(tmp_path: Pa
     assert "- ARCHITECT: prototype the log" in artifact
     assert "- ARCHITECT: replay cost" in artifact
     assert "participants: ARCHITECT, CRITIC, COMPLIANCE" in artifact  # SME never spoke
+
+
+# --- the parser: markdown wrappers, plurals, unknown headers ---------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["**POSITION**: a", "**POSITION:** a", "__POSITION__: a", "*POSITION*: a"],
+)
+def test_parse_sections_reads_a_markdown_wrapped_header(text: str) -> None:
+    assert parse_sections(text) == {"POSITION": ["a"]}
+
+
+def test_a_wrapped_header_ends_the_section_above_it() -> None:
+    assert parse_sections("POSITION: a\n**RISKS**: b") == {"POSITION": ["a"], "RISKS": ["b"]}
+
+
+def test_parse_sections_knows_the_plural_section_names() -> None:
+    text = "IMPROVEMENTS: a\nCRITIQUES: b\nPOSITIONS: c\nRECOMMENDATIONS: d"
+    assert parse_sections(text) == {
+        "IMPROVEMENT": ["a"],
+        "CRITIQUE": ["b"],
+        "POSITION": ["c"],
+        "RECOMMENDATION": ["d"],
+    }
+
+
+def test_an_unknown_header_opens_its_own_section_not_the_one_above() -> None:
+    assert parse_sections("POSITION: a\nSUMMARY: blurb\nRISKS: b") == {
+        "POSITION": ["a"],
+        "SUMMARY": ["blurb"],
+        "RISKS": ["b"],
+    }
+
+
+def test_the_ledger_ignores_an_unknown_section() -> None:
+    ledger = Ledger.from_log([("ARCHITECT", "POSITION: a\nSUMMARY: blurb")])
+    assert ledger.positions == ["ARCHITECT: a"]
+    assert ledger.risks == []
+    assert "SUMMARY" not in ledger.to_dict()
+
+
+def test_a_role_that_answers_only_free_form_is_not_a_participant() -> None:
+    ledger = Ledger.from_log([("ARCHITECT", "ARCHITECT: a free-form answer")])
+    assert ledger.participants == []
+
+
+# --- config: a contract must name a section the parser can read -----------
+
+
+def test_a_contract_name_the_parser_cannot_read_is_a_config_error() -> None:
+    from pydantic import ValidationError
+
+    from mantrana.config import AgentConfig
+
+    with pytest.raises(ValidationError, match="unknown contract section"):
+        AgentConfig(prompt="x.md", model="m", contract=["SUMMARY"])
+
+
+def test_a_contract_name_is_stored_canonically() -> None:
+    from mantrana.config import AgentConfig
+
+    assert AgentConfig(prompt="x.md", model="m", contract=["position", "risks"]).contract == [
+        "POSITION",
+        "RISKS",
+    ]
+
+
+# --- the contract block reaches the prompt --------------------------------
+
+
+def test_the_contract_block_is_in_the_prompt_when_a_role_has_a_contract() -> None:
+    from mantrana.agents import ChatAgent
+    from mantrana.config import AgentConfig
+    from mantrana.log import Log
+
+    config = AgentConfig(prompt="p.md", model="m", contract=["POSITION", "RISKS"])
+    agent = ChatAgent("ARCHITECT", config, "the mandate", FakeClient("ARCHITECT", []))
+    log = Log()
+    log.pin("PROBLEM", "the problem")
+
+    prompt = agent.build_prompt(log, "what do you think?")
+    assert "Response format" in prompt
+    assert "POSITION" in prompt and "RISKS" in prompt
+    assert "Respond in under 150 words" in prompt
+
+
+def test_no_contract_block_without_a_contract() -> None:
+    from mantrana.agents import ChatAgent
+    from mantrana.config import AgentConfig
+    from mantrana.log import Log
+
+    config = AgentConfig(prompt="p.md", model="m")
+    agent = ChatAgent("ARCHITECT", config, "the mandate", FakeClient("ARCHITECT", []))
+    log = Log()
+    log.pin("PROBLEM", "the problem")
+    assert "Response format" not in agent.build_prompt(log, "q")
+
+
+def test_the_contract_block_is_in_the_threaded_prompt() -> None:
+    from mantrana.agents import ChatAgent
+    from mantrana.config import AgentConfig
+    from mantrana.log import Log
+
+    class Threaded(FakeClient):
+        threaded = True
+
+    config = AgentConfig(prompt="p.md", model="m", contract=["RISKS"])
+    agent = ChatAgent("ARCHITECT", config, "the mandate", Threaded("ARCHITECT", []))
+    log = Log()
+    log.pin("PROBLEM", "the problem")
+    prompt, _cursor = agent.thread_prompt(log, "q")
+    assert "Response format" in prompt and "RISKS" in prompt
+
+
+# --- an artifact error never costs the synthesis ---------------------------
+
+
+def test_an_artifact_error_keeps_final_md_and_is_a_system_line(tmp_path: Path) -> None:
+    from mantrana.outcomes import ArtifactSpec, OutcomeProfile
+
+    ws = load_workspace(ROOT, "loan_management")
+    broken = OutcomeProfile(
+        id="broken",
+        name="Broken",
+        artifacts=[ArtifactSpec(template="no_such_template.md", output="out.md")],
+    )
+    script = {
+        "moderator": ["<start>\n@ARCHITECT — design\n</start>", "<final>the synthesis</final>"],
+        "ARCHITECT": [SECTIONED],
+    }
+    clients = {
+        role: FakeClient(role, script.get(role, [])) for role in ["moderator", *ws.config.agents]
+    }
+    writer = SessionWriter(tmp_path, "a problem")
+
+    final, log = asyncio.run(
+        run_council(
+            "a problem",
+            ws.config,
+            ws.root,
+            clients,
+            writer=writer,
+            outcome=broken,
+            renderer=ws.renderer,
+        )
+    )
+
+    assert final == "the synthesis"
+    assert writer.final_path.exists()  # the synthesis survived the bad template
+    assert writer.final_path.read_text().strip().endswith("the synthesis")
+    assert any(e.who == "SYSTEM" and "artifact rendering failed" in e.text for e in log.entries)
+
+
+def test_an_empty_artifact_name_is_rejected(tmp_path: Path) -> None:
+    writer = SessionWriter(tmp_path, "a problem")
+    with pytest.raises(ValueError, match="artifacts"):
+        writer.write_artifact("", "x")
+
+
+# --- workspace and outcome names are names, not paths ---------------------
+
+
+@pytest.mark.parametrize("bad", ["../x", "/tmp/x", "a/b"])
+def test_a_workspace_name_cannot_be_a_path(bad: str) -> None:
+    with pytest.raises(ValueError, match="plain name"):
+        load_workspace(ROOT, bad)
+
+
+def test_an_outcome_id_cannot_be_a_path(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="plain name"):
+        OutcomeRegistry(tmp_path).load("../../x")
+
+
+def test_a_workspace_with_bad_yaml_is_a_clean_error(tmp_path: Path) -> None:
+    ws = tmp_path / "workspaces" / "broken"
+    ws.mkdir(parents=True)
+    (ws / "council.yaml").write_text("agents: [unclosed", encoding="utf-8")
+    with pytest.raises(ValueError, match="bad council.yaml"):
+        load_workspace(tmp_path, "broken")
+
+
+def test_a_workspace_with_a_list_council_yaml_is_a_clean_error(tmp_path: Path) -> None:
+    ws = tmp_path / "workspaces" / "listy"
+    ws.mkdir(parents=True)
+    (ws / "council.yaml").write_text("- a\n- b\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="bad council.yaml"):
+        load_workspace(tmp_path, "listy")

@@ -86,7 +86,7 @@ class SessionWriter:
     def write_artifact(self, filename: str, content: str) -> Path:
         """artifacts/<filename>: one rendered artifact of the outcome profile."""
         name = Path(filename)
-        if name.is_absolute() or ".." in name.parts:
+        if not name.parts or name.is_absolute() or ".." in name.parts:
             raise ValueError(f"artifact filename must stay inside artifacts/: {filename!r}")
         target = self.dir / "artifacts" / name
         target.parent.mkdir(parents=True, exist_ok=True)

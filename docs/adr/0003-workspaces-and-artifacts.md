@@ -21,15 +21,20 @@ ledger parsed from a response contract nothing enforced.
    workspace (`--workspace` omitted, or `default`).
 2. **The response contract is opt-in per role** — `contract: [POSITION, RISKS,
    RECOMMENDATION, CONFIDENCE]` in `council.yaml` adds a format block to that
-   role's prompt. `contract.parse_sections` reads the reply back into sections;
-   a role without a contract answers free-form, exactly as before, and its text
-   still lands in the transcript.
+   role's prompt. `contract.parse_sections` reads the reply back into sections
+   (markdown-wrapped headers and the plural names included); a name the table
+   does not know is a config error at load, and an unknown header in a reply
+   opens its own section rather than joining the one above it. A role without a
+   contract answers free-form, exactly as before, and its text still lands in
+   the transcript.
 3. **The ledger is derived, never required** — `Ledger.from_log` collects every
    role's sections from the log. A run with no sections writes an empty ledger.
 4. **Artifacts are rendered from `string.Template`** with `safe_substitute`, so
-   a typo in a template leaves `$name` in the output instead of crashing the
-   run. The context is the problem, the final synthesis, the date, the
-   participants and one bullet list per ledger section.
+   an unknown placeholder leaves `$name` in the output instead of crashing the
+   run. A malformed placeholder or a missing template is caught by the
+   orchestrator and recorded as a SYSTEM line — `final.md` is written first and
+   never depends on the artifacts. The context is the problem, the final
+   synthesis, the date, the participants and one bullet list per ledger section.
 5. **The run writes them itself** — when the workspace names an outcome, the
    session directory gets `ledger.json` and `artifacts/<output>` alongside the
    transcript and `final.md`; `session.json` records the workspace and the

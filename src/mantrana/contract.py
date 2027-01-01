@@ -14,14 +14,20 @@ from dataclasses import dataclass, field
 
 SECTION_ALIASES: dict[str, str] = {
     "POSITION": "POSITION",
+    "POSITIONS": "POSITION",
     "CRITIQUE": "CRITIQUE",
+    "CRITIQUES": "CRITIQUE",
     "IMPROVEMENT": "IMPROVEMENT",
+    "IMPROVEMENTS": "IMPROVEMENT",
     "PROPOSED IMPROVEMENT": "IMPROVEMENT",
-    "RISKS": "RISKS",
+    "PROPOSED IMPROVEMENTS": "IMPROVEMENT",
     "RISK": "RISKS",
+    "RISKS": "RISKS",
     "BOUNDARY CHECK": "BOUNDARY_CHECK",
+    "BOUNDARY CHECKS": "BOUNDARY_CHECK",
     "BOUNDARY-CHECK": "BOUNDARY_CHECK",
     "RECOMMENDATION": "RECOMMENDATION",
+    "RECOMMENDATIONS": "RECOMMENDATION",
     "FINAL RECOMMENDATION": "RECOMMENDATION",
     "CONFIDENCE": "CONFIDENCE",
 }
@@ -39,21 +45,33 @@ CANONICAL: tuple[str, ...] = (
 _NOISE = re.compile(r"^[\s*#>-]+|[\s*:]+$")
 _ROLE_PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9_-]*\s*:\s*")
 _INLINE = re.compile(r"^([A-Za-z][A-Za-z _-]*?)\s*:\s*(.*)$")
+# "SUMMARY: ..." — an ALL-CAPS name and a colon, i.e. a section header this
+# table does not know. It still opens a section, so its text never lands in
+# the section before it.
+_UNKNOWN = re.compile(r"^([A-Z][A-Z0-9 _-]{1,40})\s*:\s*(.*)$")
 
 
 def _norm(text: str) -> str:
     return " ".join(_NOISE.sub("", text).replace("_", " ").upper().split())
 
 
+def canonical_section(name: str) -> str | None:
+    """The canonical section name for a contract entry, or None if unknown."""
+    return SECTION_ALIASES.get(_norm(name))
+
+
 def _split_header(line: str) -> tuple[str, str] | None:
     """(SECTION, rest) when the line opens a section, else None.
 
-    Accepts ``POSITION``, ``**POSITION**``, ``ARCHITECT: POSITION`` and the
-    inline form ``RISKS: replay cost``.
+    Accepts ``POSITION``, ``**POSITION**``, ``**POSITION**: a``, ``__RISKS__: b``,
+    ``ARCHITECT: POSITION`` and the inline form ``RISKS: replay cost``. A name
+    the table does not know still opens a section (under its own name) so its
+    lines are not appended to the section above it.
     """
-    stripped = line.strip()
-    # the section name first: "RISKS: ..." must not be read as a role prefix
-    for body in (stripped, _ROLE_PREFIX.sub("", stripped, count=1).strip()):
+    stripped = line.strip().replace("*", "").strip("_ ")
+    bodies = (stripped, _ROLE_PREFIX.sub("", stripped, count=1).strip())
+    # a known section name first: "RISKS: ..." must not be read as a role prefix
+    for body in bodies:
         name = SECTION_ALIASES.get(_norm(body))
         if name is not None:
             return name, ""
@@ -62,14 +80,21 @@ def _split_header(line: str) -> tuple[str, str] | None:
             name = SECTION_ALIASES.get(_norm(inline.group(1)))
             if name is not None:
                 return name, inline.group(2).strip()
+    # then a header the table does not know (a known name after the role prefix
+    # was already matched above)
+    unknown = _UNKNOWN.match(bodies[0])
+    if unknown is not None:
+        return " ".join(unknown.group(1).replace("_", " ").split()), unknown.group(2).strip()
     return None
 
 
 def parse_sections(text: str) -> dict[str, list[str]]:
     """Split a role's reply into {SECTION: [line, ...]}.
 
-    A reply with no section headers yields an empty dict; the raw text is still
-    in the log, so nothing is lost.
+    Known sections come back under their canonical name; a header the table
+    does not know comes back under its own name (and the ledger ignores it), so
+    it can never be mistaken for part of the section above. A reply with no
+    section headers yields an empty dict; the raw text is still in the log.
     """
     sections: dict[str, list[str]] = {}
     current: str | None = None
@@ -143,11 +168,12 @@ class Ledger:
             if who in ("MODERATOR", "SYSTEM", "HUMAN", "CATALOG", "PROBLEM"):
                 continue
             sections = parse_sections(text)
-            if not sections:
+            known = {name: lines for name, lines in sections.items() if name in buckets}
+            if not known:
                 continue
             if who not in ledger.participants:
                 ledger.participants.append(who)
-            for name, lines in sections.items():
+            for name, lines in known.items():
                 for line in lines:
                     buckets[name].append(f"{who}: {line}")
         return ledger

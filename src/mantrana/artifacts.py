@@ -4,7 +4,9 @@ Templates are `string.Template` text. `$problem`, `$final`, `$date`,
 `$participants` and one placeholder per ledger section (`$recommendations`,
 `$risks`, `$critiques`, `$positions`, `$improvements`, `$confidence`,
 `$boundary_checks`) are filled in; an unknown placeholder is left alone
-(`safe_substitute`), so a template can never crash a run.
+(`safe_substitute`). A *malformed* placeholder (a lone `$`, an unterminated
+`${`) still raises ValueError from `safe_substitute`; the orchestrator records
+that as a SYSTEM line and keeps `final.md`.
 """
 
 from dataclasses import dataclass
