@@ -99,6 +99,22 @@ panel is available.
 
 ---
 
+## Routing: dynamic or fixed
+
+The moderator picks who speaks each round (`loop.routing: dynamic`, the
+default). The control arm is a fixed panel — the same roles every round, the
+moderator only synthesises:
+
+```yaml
+loop:
+  routing: fixed
+  fixed_panel: [ARCHITECT, CRITIC, SME]
+```
+
+The evaluation set (`evals/routing_problems.yaml`, 20 real problems) and the
+run that scores it (`scripts/routing_eval.py`) are the stage 4 evidence
+attempt — see [docs/routing-evidence.md](docs/routing-evidence.md).
+
 ## Role catalog
 
 The role catalog names 34 roles in seven groups plus **3 parametric patterns**,

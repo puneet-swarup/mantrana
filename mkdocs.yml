@@ -9,6 +9,7 @@ nav:
   - Home: index.md
   - Architecture: architecture.md
   - Phases: phases.md
+  - Routing evidence: routing-evidence.md
   - Contributing: contributing.md
   - ADR 0001 — Engine/transport boundary: adr/0001-boundary.md
   - ADR 0002 — Sessions, chat threads, human in the loop: adr/0002-sessions-and-threads.md

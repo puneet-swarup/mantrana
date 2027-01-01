@@ -1,9 +1,10 @@
 """Configuration loading and validation."""
 
 from pathlib import Path
+from typing import Literal
 
 import yaml
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from .contract import CANONICAL, canonical_section
 
@@ -54,6 +55,11 @@ class LoopConfig(BaseModel):
     max_rounds: int = 3
     max_turns: int = 30
     log_trim_after: int = 15
+    # "dynamic": the moderator picks who speaks each round (the default).
+    # "fixed": the same panel speaks every round, in order, and the moderator
+    # only synthesises — the control arm for the routing evidence (stage 4).
+    routing: Literal["dynamic", "fixed"] = "dynamic"
+    fixed_panel: list[str] = []
 
 
 class CouncilConfig(BaseModel):
@@ -62,6 +68,21 @@ class CouncilConfig(BaseModel):
     loop: LoopConfig
     # the outcome profile the workspace renders when the run ends
     outcome: str | None = None
+
+    @model_validator(mode="after")
+    def _fixed_panel_is_a_panel(self) -> "CouncilConfig":
+        """routing: fixed needs a panel of configured roles."""
+        if self.loop.routing != "fixed":
+            return self
+        if not self.loop.fixed_panel:
+            raise ValueError("loop.routing: fixed needs loop.fixed_panel (the roles that speak)")
+        unknown = [role for role in self.loop.fixed_panel if role not in self.agents]
+        if unknown:
+            raise ValueError(
+                f"loop.fixed_panel names unknown role(s): {', '.join(unknown)} "
+                f"(configured: {', '.join(self.agents)})"
+            )
+        return self
 
     @classmethod
     def load(cls, root: Path) -> "CouncilConfig":

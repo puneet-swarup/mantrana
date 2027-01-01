@@ -1,0 +1,401 @@
+{
+  "mode": "dry-run",
+  "panel": [
+    "ARCHITECT",
+    "CRITIC",
+    "SME"
+  ],
+  "problems": [
+    {
+      "id": "bakery-costing",
+      "title": "Bakery costing and pricing",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "rebalancer-design",
+      "title": "Yearly rebalancer on a \u20b95 lakh book",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "momentum-overlay",
+      "title": "Momentum overlay as a separate ledger",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "audit-checkpoints",
+      "title": "Signed checkpoints for an audit log",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "expiry-window",
+      "title": "F&O expiry-window edge",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "intraday-research",
+      "title": "Six intraday strategies failed \u2014 what next",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "tax-regime",
+      "title": "Old versus new tax regime",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "tuya-local",
+      "title": "Local control of Tuya devices",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "battery-guardian-core",
+      "title": "One rule engine for two platforms",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "call-recorder",
+      "title": "Both-sides call recording on Android",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "telegram-saver",
+      "title": "Telegram video saver that stops halfway",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "agensi-pricing",
+      "title": "Pricing a paid skill ladder",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "pmfme-application",
+      "title": "PMFME application for a home bakery",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "private-banking-exit",
+      "title": "Leaving a private-banking tier",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "COMPLIANCE",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [
+        "COMPLIANCE"
+      ],
+      "distinct_claims": [
+        "COMPLIANCE: keep the reporting tables separate and immutable.",
+        "COMPLIANCE: an audit trail that cannot be exported to the regulator."
+      ],
+      "score": 1
+    },
+    {
+      "id": "portable-lm",
+      "title": "A local model on a 4-core laptop",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "council-loop",
+      "title": "The council loop itself",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "chat-mode",
+      "title": "A long-lived chat mode for a browser agent",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "dhan-live",
+      "title": "Going live on a broker API",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "workspace-artifacts",
+      "title": "Council artifacts a person can hand over",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    },
+    {
+      "id": "session-record",
+      "title": "Recording a working session for later readers",
+      "dynamic_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "fixed_speakers": [
+        "ARCHITECT",
+        "CRITIC",
+        "SME"
+      ],
+      "dynamic_final_len": 239,
+      "fixed_final_len": 239,
+      "routed_roles": [],
+      "distinct_claims": [],
+      "score": 0
+    }
+  ],
+  "totals": {
+    "problems": 20,
+    "scored": 1,
+    "routed": 1
+  }
+}

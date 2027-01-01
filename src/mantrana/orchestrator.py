@@ -164,54 +164,80 @@ async def run_council(
 
     final: str | None = None
     try:
-        # Turn 1 — bootstrap
-        mod_prompt, seen_after, turns_after = moderator_prompt("bootstrap")
-        mod_reply = await moderator.query(mod_prompt)
-        moderator_seen, moderator_turns = seen_after, turns_after
-        log.append("MODERATOR", mod_reply)
-
-        targets = router.parse_start(mod_reply)
-        if not targets:
-            targets = ["ARCHITECT", "CRITIC"]
-        targets = strip_coder(targets, log)
-        targets = router.enforce_invariants(targets, problem)
-
-        for target in targets:
-            if exhausted():
-                break
-            await invoke_role(target, log, agents, router, ask_for(mod_reply, target))
-
-        # Subsequent rounds
-        for round_number in range(1, config.loop.max_rounds):
-            if exhausted():
-                break
-
-            # The human may speak between rounds: the line is appended as
-            # [HUMAN] and the moderator (and every delta prompt) sees it.
-            if human_input is not None:
-                guidance = human_input(round_number)
-                if guidance:
-                    log.append("HUMAN", guidance)
-
-            mod_prompt, seen_after, turns_after = moderator_prompt("route")
+        if config.loop.routing == "fixed":
+            # The control arm: the same panel speaks every round, in the
+            # configured order, with no moderator routing. The moderator is
+            # called once, at the end, to synthesise.
+            log.append(
+                "SYSTEM",
+                f"routing: fixed — panel {', '.join(config.loop.fixed_panel)}",
+            )
+            for round_number in range(config.loop.max_rounds):
+                if exhausted():
+                    break
+                if human_input is not None and round_number > 0:
+                    guidance = human_input(round_number)
+                    if guidance:
+                        log.append("HUMAN", guidance)
+                for role in config.loop.fixed_panel:
+                    if exhausted():
+                        break
+                    await invoke_role(
+                        role,
+                        log,
+                        agents,
+                        router,
+                        f"Address the current problem from your role as {role}.",
+                    )
+        else:
+            # Turn 1 — bootstrap
+            mod_prompt, seen_after, turns_after = moderator_prompt("bootstrap")
             mod_reply = await moderator.query(mod_prompt)
             moderator_seen, moderator_turns = seen_after, turns_after
             log.append("MODERATOR", mod_reply)
 
-            if router.is_final(mod_reply):
-                final = router.extract_final(mod_reply)
-                break
+            targets = router.parse_start(mod_reply)
+            if not targets:
+                targets = ["ARCHITECT", "CRITIC"]
+            targets = strip_coder(targets, log)
+            targets = router.enforce_invariants(targets, problem)
 
-            next_targets = strip_coder(router.parse_targets(mod_reply), log)
-            next_targets = router.enforce_invariants(next_targets, problem)
-
-            if not next_targets:
-                continue
-
-            for target in next_targets:
+            for target in targets:
                 if exhausted():
                     break
                 await invoke_role(target, log, agents, router, ask_for(mod_reply, target))
+
+            # Subsequent rounds
+            for round_number in range(1, config.loop.max_rounds):
+                if exhausted():
+                    break
+
+                # The human may speak between rounds: the line is appended as
+                # [HUMAN] and the moderator (and every delta prompt) sees it.
+                if human_input is not None:
+                    guidance = human_input(round_number)
+                    if guidance:
+                        log.append("HUMAN", guidance)
+
+                mod_prompt, seen_after, turns_after = moderator_prompt("route")
+                mod_reply = await moderator.query(mod_prompt)
+                moderator_seen, moderator_turns = seen_after, turns_after
+                log.append("MODERATOR", mod_reply)
+
+                if router.is_final(mod_reply):
+                    final = router.extract_final(mod_reply)
+                    break
+
+                next_targets = strip_coder(router.parse_targets(mod_reply), log)
+                next_targets = router.enforce_invariants(next_targets, problem)
+
+                if not next_targets:
+                    continue
+
+                for target in next_targets:
+                    if exhausted():
+                        break
+                    await invoke_role(target, log, agents, router, ask_for(mod_reply, target))
 
         if final is None:
             # Force final
