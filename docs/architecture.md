@@ -108,13 +108,26 @@ Because the orchestrator only depends on the protocol, no orchestration code cha
 
 config.py loads council.yaml into Pydantic models and reads prompt files from disk. Adding a role is adding a Markdown file and a YAML stanza, with no Python changes.
 
+## Workspaces and artifacts
+
+A workspace is a directory (`workspaces/<name>/`) with its own `council.yaml`,
+role mandates, an outcome profile and artifact templates; `--workspace <name>`
+selects it. A role may ask for a sectioned reply (`contract:`), which
+`contract.py` parses back into a ledger (`ledger.json`); `artifacts.py` renders
+the workspace's templates from it (`artifacts/<output>`). `final.md` is written
+first, so an artifact error is a SYSTEM line and never a lost synthesis. See
+docs/adr/0003-workspaces-and-artifacts.md.
+
 ## What lives where
 
 - Loop control, phase transitions: orchestrator.py
 - Protocol parsing, invariant enforcement: router.py
 - Agent behavior, prompt assembly: agents.py
 - Log storage, pinning, trimming: log.py
+- Sectioned replies and the ledger: contract.py
+- Outcome profiles and artifact rendering: outcomes.py, artifacts.py
+- Workspace profiles: workspace.py
 
 - Config schema and loading: config.py
 - External model I/O: clients/
-- Behavior (roles, models, prompts): config/, prompts/
+- Behavior (roles, models, prompts): config/, prompts/, workspaces/

@@ -38,10 +38,10 @@ ledger parsed from a response contract nothing enforced.
    catches that and records a SYSTEM line — `final.md` is written first and
    never depends on the artifacts. The context is the problem, the final
    synthesis, the date, the participants and one bullet list per ledger section.
-5. **The run writes them itself** — when the workspace names an outcome, the
-   session directory gets `ledger.json` and `artifacts/<output>` alongside the
-   transcript and `final.md`; `session.json` records the workspace and the
-   outcome id.
+5. **The run writes them itself** — every completed run writes `ledger.json`
+   (empty when no role used a contract); when the workspace names an outcome the
+   session directory also gets `artifacts/<output>`, alongside the transcript and
+   `final.md`. `session.json` records the workspace and the outcome id.
 
 ## Consequences
 

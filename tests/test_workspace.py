@@ -104,7 +104,6 @@ def test_the_renderer_fills_the_template_and_leaves_unknown_placeholders(tmp_pat
     (tmp_path / "p.md").write_text(
         "# $problem\n\n$final\n\n$recommendations\n\n$risks\n\n$confidence\n$unknown"
     )
-    profile = OutcomeRegistry(tmp_path / "outcomes").load("x") if False else None  # noqa: SIM108
     from mantrana.outcomes import ArtifactSpec, OutcomeProfile
 
     profile = OutcomeProfile(
