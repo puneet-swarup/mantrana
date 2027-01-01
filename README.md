@@ -284,7 +284,7 @@ Custom logic only for council orchestration.
 from the first turn.
 
 ## Engineering practices
-- CI: lint (ruff), type-check (mypy), test matrix (Python 3.10–3.12)
+- CI: lint (ruff), type-check (mypy), test matrix (Python 3.10–3.12), docs build (`mkdocs build --strict`) and a Markdown link check (`scripts/check_links.py`)
 
 - Security: CodeQL default setup (GitHub), secret scanning with push protection,
 Dependabot alerts, dependency review on every PR
