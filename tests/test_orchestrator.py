@@ -584,3 +584,79 @@ def test_a_cancelled_close_does_not_stop_the_other_clients(
     }
     asyncio.run(run_council("build a thing", config, root, clients))
     assert closed == ["ARCHITECT", "CRITIC"]
+
+
+def _fixed(config: CouncilConfig, panel: list[str], rounds: int = 2) -> CouncilConfig:
+    fixed = config.model_copy(deep=True)
+    fixed.loop.routing = "fixed"
+    fixed.loop.fixed_panel = list(panel)
+    fixed.loop.max_rounds = rounds
+    return fixed
+
+
+def test_fixed_routing_runs_the_panel_each_round_and_the_moderator_only_synthesises(
+    root: Path, config: CouncilConfig
+) -> None:
+    fixed = _fixed(config, ["ARCHITECT", "CRITIC"])
+    script = {
+        "moderator": ["<final>fixed synthesis</final>"],
+        "ARCHITECT": ["ARCHITECT: a1", "ARCHITECT: a2"],
+        "CRITIC": ["CRITIC: c1", "CRITIC: c2"],
+    }
+    clients = make_clients(fixed, script)
+
+    final, log = asyncio.run(run_council("a problem", fixed, root, clients))
+
+    assert final == "fixed synthesis"
+    spoke = [e.who for e in log.entries if e.who in ("ARCHITECT", "CRITIC")]
+    assert spoke == ["ARCHITECT", "CRITIC", "ARCHITECT", "CRITIC"]
+    # the moderator was asked once, for the synthesis — never to route
+    assert len(clients["moderator"].calls) == 1
+    assert "Phase: force_final" in clients["moderator"].calls[0]
+    assert any(e.who == "SYSTEM" and "routing: fixed" in e.text for e in log.entries)
+
+
+def test_fixed_routing_respects_the_turn_budget(root: Path, config: CouncilConfig) -> None:
+    fixed = _fixed(config, ["ARCHITECT", "CRITIC"], rounds=5)
+    fixed.loop.max_turns = 3
+    script = {
+        "moderator": ["<final>done</final>"],
+        "ARCHITECT": ["ARCHITECT: a1", "ARCHITECT: a2"],
+        "CRITIC": ["CRITIC: c1", "CRITIC: c2"],
+    }
+    clients = make_clients(fixed, script)
+
+    _final, log = asyncio.run(run_council("a problem", fixed, root, clients))
+
+    # every unpinned entry counts: the SYSTEM "routing: fixed" note, then two
+    # role turns — the budget of 3 stops the panel mid-round
+    spoke = [e.who for e in log.entries if e.who in ("ARCHITECT", "CRITIC")]
+    assert spoke == ["ARCHITECT", "CRITIC"]  # the budget stopped the panel mid-round
+
+
+def test_dynamic_is_still_the_default(config: CouncilConfig) -> None:
+    assert config.loop.routing == "dynamic"
+
+
+def test_fixed_routing_needs_a_panel(root: Path) -> None:
+    import yaml
+    from pydantic import ValidationError
+
+    data = yaml.safe_load((root / "config" / "council.yaml").read_text())
+    data["loop"] = {**data.get("loop", {}), "routing": "fixed"}
+    with pytest.raises(ValidationError, match="fixed_panel"):
+        CouncilConfig(**data)
+
+
+def test_fixed_panel_must_name_configured_roles(root: Path) -> None:
+    import yaml
+    from pydantic import ValidationError
+
+    data = yaml.safe_load((root / "config" / "council.yaml").read_text())
+    data["loop"] = {
+        **data.get("loop", {}),
+        "routing": "fixed",
+        "fixed_panel": ["ARCHITECT", "NOPE"],
+    }
+    with pytest.raises(ValidationError, match="NOPE"):
+        CouncilConfig(**data)

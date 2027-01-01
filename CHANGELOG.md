@@ -5,6 +5,15 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 ## [Unreleased]
 
 ### Added
+- **Routing switch (stage 4)**: `loop.routing: dynamic | fixed` and
+  `loop.fixed_panel` in `council.yaml`. In `fixed` the same panel speaks every
+  round and the moderator is called once, to synthesise; a fixed routing with no
+  panel (or an unknown role) is a config error.
+- **Routing evidence set**: `evals/routing_problems.yaml` (20 real problems) and
+  `scripts/routing_eval.py`, which runs both modes per problem and scores one
+  metric — did a routed role add a distinct claim the fixed panel would have
+  missed? `docs/routing-evidence.md` states the method, the pre-registered
+  decision gate and what the dry run does and does not show.
 - **Workspaces**: `workspaces/<name>/` holds a workspace's own `council.yaml`,
   role mandates, outcome profile and artifact templates; `--workspace <name>`
   selects it (`config/` + `prompts/` remain the `default` workspace). One

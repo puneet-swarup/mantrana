@@ -38,3 +38,8 @@ loop:
   max_rounds: 3
   max_turns: 30
   log_trim_after: 15
+  # dynamic: the moderator routes (the default). fixed: the same panel speaks
+  # every round and the moderator only synthesises — needs fixed_panel, the
+  # roles that speak. See docs/routing-evidence.md (stage 4).
+  routing: dynamic
+  fixed_panel: []

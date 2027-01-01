@@ -1,0 +1,171 @@
+# Twenty real problems from the owner's backlog — the stage 4 routing-evidence set.
+#
+# Each entry is a problem the council can actually deliberate on. They are real
+# decisions from 2026: the bakery, the rebalancer, the libraries and the
+# operations work. The point is not that the council solves them; it is whether
+# a role the moderator routed to (a role the fixed panel would never have
+# invited) added a claim the panel would have missed.
+#
+#   python scripts/routing_eval.py            # dry run, fake clients — no evidence
+#   python scripts/routing_eval.py --live     # the real run: forge-agent on PATH
+
+problems:
+  - id: bakery-costing
+    title: Bakery costing and pricing
+    domain: bakery
+    problem: |
+      A home bakery sells celebration cakes in three sizes with per-size packaging.
+      Design the costing and pricing module: family recipes scaled by size, three
+      pricing methods (cost-plus, target-margin, market-rate), bulk entry for a
+      week of orders, and domain rules that hold without a framework.
+
+  - id: rebalancer-design
+    title: Yearly rebalancer on a ₹5 lakh book
+    domain: trading
+    problem: |
+      Design a yearly-rebalanced, equal-weighted portfolio of 15 Indian stocks on
+      a ₹5 lakh book: weekday cron on a VM, human review before orders, a kill
+      switch, Telegram alerts. What breaks, and what would you design differently?
+
+  - id: momentum-overlay
+    title: Momentum overlay as a separate ledger
+    domain: trading
+    problem: |
+      A momentum strategy re-ranks 10 names yearly and keeps its own ledger with a
+      25% cash buffer. Should it be blended with the equal-weight portfolio, and
+      what risk controls does the overlay need on its own?
+
+  - id: audit-checkpoints
+    title: Signed checkpoints for an audit log
+    domain: security
+    problem: |
+      An audit-logging library should let a host application prove the log has not
+      been truncated. Design signed checkpoints: who holds the key, when they are
+      taken, how a verifier CLI checks a trail, and what an attacker with database
+      access still cannot do.
+
+  - id: expiry-window
+    title: F&O expiry-window edge
+    domain: trading
+    problem: |
+      A measured ~0.13% edge in the last hours before weekly expiry, in every
+      universe tested. Is it tradeable in cash or futures after costs, and what
+      would you need to see before risking capital on it?
+
+  - id: intraday-research
+    title: Six intraday strategies failed — what next
+    domain: trading
+    problem: |
+      Six intraday strategies lost money on five years of 5-minute data. Decide
+      whether to keep researching intraday, and what the failure itself tells you
+      about the data and the costs.
+
+  - id: tax-regime
+    title: Old versus new tax regime
+    domain: tax
+    problem: |
+      Choose between the old and the new income-tax regime for a freelance
+      technical architect with deductions and no employer-provided standard
+      deduction beyond the salaried one. Show the comparison and the break-even.
+
+  - id: tuya-local
+    title: Local control of Tuya devices
+    domain: iot
+    problem: |
+      Control Tuya plugs and switches on the local network without the cloud or
+      the vendor app: protocol, key handling, discovery, reconnect, and what
+      happens when the device firmware changes.
+
+  - id: battery-guardian-core
+    title: One rule engine for two platforms
+    domain: mobile
+    problem: |
+      A battery and charging-guardian app runs on Android and Windows with the same
+      rules. Design the shared core so both platforms compute identical decisions
+      and the tests cannot drift apart.
+
+  - id: call-recorder
+    title: Both-sides call recording on Android
+    domain: mobile
+    problem: |
+      Record both sides of a phone call on Android 10 without root. What are the
+      realistic options, what does each cost in reliability, and what would you
+      tell the user to expect?
+
+  - id: telegram-saver
+    title: Telegram video saver that stops halfway
+    domain: media
+    problem: |
+      A Telegram downloader saves partial videos on large files and the user has
+      reported it twice. Find the cause and design a download path that resumes
+      and verifies the file.
+
+  - id: agensi-pricing
+    title: Pricing a paid skill ladder
+    domain: product
+    problem: |
+      Five free Spring skills are live with a free-diagnostic-to-paid-remediation
+      ladder and no sales. Decide the price points and what to change first.
+
+  - id: pmfme-application
+    title: PMFME application for a home bakery
+    domain: compliance
+    problem: |
+      A home bakery in Raigad has Udyam and FSSAI registrations and wants a PMFME
+      application. What does the scheme need, what documents does the district
+      office ask for, and where do applications fail?
+
+  - id: private-banking-exit
+    title: Leaving a private-banking tier
+    domain: banking
+    problem: |
+      A bank has warned that the family group is below the private-banking
+      threshold and the desk email bounces. Plan the exit: what to move, in what
+      order, and what to check before closing.
+
+  - id: portable-lm
+    title: A local model on a 4-core laptop
+    domain: ml
+    problem: |
+      Run a local language model and an image generator on an i7-10510U with 16 GB
+      of RAM and no GPU. What should the setup look like, and what will not fit?
+
+  - id: council-loop
+    title: The council loop itself
+    domain: architecture
+    problem: |
+      Design a council of AI agents where a moderator picks who speaks from a
+      catalog of roles: the log, the routing, the invariants, the turn budget, the
+      synthesis, and what should stop the loop.
+
+  - id: chat-mode
+    title: A long-lived chat mode for a browser agent
+    domain: architecture
+    problem: |
+      A CLI drives a web chat UI in a browser. Design a long-lived chat mode: one
+      process and one conversation per role, a JSON line protocol, timeouts,
+      crash recovery, and what must never end up in the working directory.
+
+  - id: dhan-live
+    title: Going live on a broker API
+    domain: trading
+    problem: |
+      A broker's sandbox allows integration tests only. Live trading needs a funded
+      account, two static IP slots, a fresh 24-hour token and an IP whitelist
+      match. Plan the move from sandbox to live without risking the account.
+
+  - id: workspace-artifacts
+    title: Council artifacts a person can hand over
+    domain: architecture
+    problem: |
+      A council run should end with a document, not just a transcript. Design the
+      workspace profile, the structured reply contract, the ledger and the artifact
+      templates — and what happens when a template is wrong.
+
+  - id: session-record
+    title: Recording a working session for later readers
+    domain: operations
+    problem: |
+      Six months from now someone must read why a decision was made and what the
+      evidence was. Design the record: what is kept, what is verbatim, what is
+      reconstructed, how it is stored and how it is protected.
