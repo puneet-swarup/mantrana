@@ -75,3 +75,52 @@ def test_the_transcript_line_is_flushed_before_the_run(tmp_path: Path) -> None:
     finally:
         if proc.poll() is None:
             proc.kill()
+
+
+def test_the_workspace_flag_runs_that_workspace_and_records_it(tmp_path: Path) -> None:
+    import json
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "main.py",
+            "--workspace",
+            "loan_management",
+            "--sessions-dir",
+            str(tmp_path),
+        ],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode == 0, proc.stderr[-400:]
+
+    session_dir = next(tmp_path.iterdir())
+    session = json.loads((session_dir / "session.json").read_text())
+    assert session["settings"]["workspace"] == "loan_management"
+    assert session["settings"]["outcome"] == "proposal"
+    # the workspace's own roster, not the repo config's
+    assert set(session["settings"]["models"]) == {
+        "moderator",
+        "SME",
+        "ARCHITECT",
+        "CRITIC",
+        "COMPLIANCE",
+    }
+    assert (session_dir / "ledger.json").is_file()
+    assert (session_dir / "artifacts" / "proposal.md").is_file()
+    assert (session_dir / "final.md").is_file()
+
+
+def test_an_unknown_workspace_fails_with_one_clean_line(tmp_path: Path) -> None:
+    proc = subprocess.run(
+        [sys.executable, "main.py", "--workspace", "nope", "--sessions-dir", str(tmp_path)],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    assert proc.returncode == 1
+    assert "council run failed: workspace 'nope' not found" in proc.stderr
+    assert "Traceback" not in proc.stderr

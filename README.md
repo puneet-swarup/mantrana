@@ -165,6 +165,9 @@ tail -f <the Transcript: path the run printed>
 # Pause between rounds: type guidance, Enter to continue, 'quit' to stop
 python main.py --live --interactive
 
+# Run a named workspace: its own roles, mandates, outcome and artifact template
+python main.py --workspace loan_management
+
 # Run the test suite
 pytest -v
 ```
@@ -182,13 +185,13 @@ COUNCIL LOG
 @ARCHITECT — design the system
 @CRITIC — challenge the design
 </start>
-[ARCHITECT]: ARCHITECT: Separate domain into three aggregates...
-[CRITIC]: CRITIC: Event sourcing adds replay cost...
-[COMPLIANCE]: COMPLIANCE: RBI requires monthly snapshots...
+[ARCHITECT]: ARCHITECT: POSITION: Separate domain into three aggregates...
+[CRITIC]: CRITIC: CRITIQUE: Event sourcing adds replay cost...
+[COMPLIANCE]: COMPLIANCE: POSITION: RBI requires monthly snapshots...
 [MODERATOR]: @SME — what are the domain invariants I should not get wrong?
-[SME]: SME: Invariants — each transaction is atomic...
-[CRITIC]: CRITIC: Replay cost is the only open question...
-[COMPLIANCE]: COMPLIANCE: Nothing further — retention and reporting tables stand.
+[SME]: SME: POSITION: invariants — each transaction is atomic...
+[CRITIC]: CRITIC: CRITIQUE: Replay cost is the only open question...
+[COMPLIANCE]: COMPLIANCE: POSITION: nothing further — retention and reporting tables stand.
 [MODERATOR]: <final>Council converged on a modular, event-sourced design...
 ======================================================================
 
@@ -207,18 +210,54 @@ mantrana/
 │   ├── role_catalog.md
 │   ├── moderator.md
 │   └── roles/
+├── workspaces/          # Named workspace profiles (--workspace <name>)
+│   └── loan_management/ # council.yaml, roles/, outcomes/, templates/artifacts/
 ├── src/mantrana/        # Orchestration code — no model names, no prompts
 │   ├── config.py        # Config loader (Pydantic)
 │   ├── log.py           # Shared conversation log
 │   ├── router.py        # @NAME parsing, invariant enforcement
 │   ├── agents.py        # ChatAgent, ToolAgent
 │   ├── orchestrator.py  # The council loop
-│   ├── session.py       # Session transcript on disk (transcript.jsonl/.md, final.md)
+│   ├── contract.py      # Sectioned replies -> the ledger
+│   ├── outcomes.py      # Outcome profiles (which artifacts a run produces)
+│   ├── artifacts.py     # string.Template rendering of the artifacts
+│   ├── workspace.py     # Workspace profile loader
+│   ├── session.py       # Session on disk: transcript, ledger.json, artifacts/, final.md
 │   └── clients/         # ModelClient protocol + implementations (fake, forge chat/ask)
 ├── tests/               # Unit tests
 ├── docs/                # Architecture, phases, ADRs
 └── main.py              # Entry point
 ```
+## Workspaces
+
+A **workspace** is a named council: its own `council.yaml`, role mandates, the
+outcome it produces and the templates for its artifacts. `--workspace <name>`
+selects `workspaces/<name>/`; the repo's own `config/` + `prompts/` are the
+`default` workspace.
+
+```
+workspaces/loan_management/
+  council.yaml                roles, loop, invariants, outcome: proposal
+  roles/{sme,architect,critic,compliance}.md
+  outcomes/proposal.json      which artifacts the run produces
+  templates/artifacts/proposal.md
+```
+
+A role can be asked for a **structured reply** with `contract:` in
+`council.yaml` — `[POSITION, RISKS, RECOMMENDATION, CONFIDENCE]`. The sections
+are parsed back into a ledger, and the workspace's artifact template is filled
+from it (`$problem`, `$final`, `$participants`, `$recommendations`, `$risks`,
+`$critiques`, `$confidence`, `$date`). A role without a contract answers
+free-form, as before. A `contract:` name the parser does not know is a config
+error; an artifact that cannot be rendered is a SYSTEM line in the transcript,
+never a lost `final.md`.
+
+The session directory then holds `transcript.jsonl`, `transcript.md`,
+`ledger.json`, `artifacts/proposal.md` and `final.md`; `session.json` records
+the workspace and the outcome id.
+
+See [docs/adr/0003-workspaces-and-artifacts.md](docs/adr/0003-workspaces-and-artifacts.md).
+
 ## Design principles
 1. **Structure is code, behavior is config.**
 

@@ -1,0 +1,12 @@
+{
+  "id": "proposal",
+  "name": "Loan platform proposal",
+  "description": "A one-page proposal built from the council's recommendations, risks and critiques.",
+  "artifacts": [
+    {
+      "type": "report",
+      "template": "proposal.md",
+      "output": "proposal.md"
+    }
+  ]
+}

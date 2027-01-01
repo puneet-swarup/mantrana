@@ -4,15 +4,21 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 
 ## [Unreleased]
 
-### Fixed
-- The forge clients start their child in its own process group and kill the
-  group: a timeout or an oversized reply no longer leaves a Chromium behind.
-- Child stderr quoted in an error is redacted (tokens, keys, passwords) and
-  truncated to 200 characters before it reaches the terminal or CI logs.
-- A reply over the 8 MiB line limit, a non-JSON line, a non-object line and an
-  id mismatch all discard the child, so the next query starts clean.
-
 ### Added
+- **Workspaces**: `workspaces/<name>/` holds a workspace's own `council.yaml`,
+  role mandates, outcome profile and artifact templates; `--workspace <name>`
+  selects it (`config/` + `prompts/` remain the `default` workspace). One
+  example ships: `workspaces/loan_management/`.
+- **Response contract**: `contract: [POSITION, RISKS, RECOMMENDATION,
+  CONFIDENCE]` on a role asks for a sectioned reply; `contract.parse_sections`
+  reads it back and `Ledger.from_log` collects the council's positions,
+  critiques, risks, recommendations and confidence. An unknown section name in
+  `contract:` is a config error; an unknown header in a reply opens its own
+  section instead of joining the one above.
+- **Artifacts**: an outcome profile (`outcomes/<id>.json`) names the templates;
+  the run renders them with `string.Template` and writes `ledger.json` and
+  `artifacts/<output>` into the session directory. `final.md` is written first,
+  so an artifact error is a SYSTEM line, not a lost synthesis.
 - **Sessions on disk**: every run writes `sessions/<timestamp>-<slug>/` —
   `session.json`, `transcript.jsonl` and `transcript.md` appended as the run
   goes, `final.md` on a completed run. `--sessions-dir` chooses the root.
@@ -28,12 +34,19 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
   `forge-agent --ask` (browser chat UI, no API key).
 - `build_clients()` — the council now honours the `model:` names in `config/council.yaml`.
 - `main.py --live` runs the council through the configured clients; the default stays the fake script.
-- ADR 0001: engine/transport boundary and the workspace layer.
+- ADR 0001: engine/transport boundary and the workspace layer. ADR 0003:
+  workspace profiles, the response contract and artifacts.
 - Router: parametric targets (`@SME-payments`), whole-word invariant keywords,
   invariant order preserved, invariants enforced on every round.
 - `extract_final(strict=True)` raises `MissingFinalError` instead of echoing a routing line.
 
 ### Fixed
+- The forge clients start their child in its own process group and kill the
+  group: a timeout or an oversized reply no longer leaves a Chromium behind.
+- Child stderr quoted in an error is redacted (tokens, keys, passwords) and
+  truncated to 200 characters before it reaches the terminal or CI logs.
+- A reply over the 8 MiB line limit, a non-JSON line, a non-object line and an
+  id mismatch all discard the child, so the next query starts clean.
 - The role catalog reached the moderator twice and every agent received it; now the moderator sees it once and agents not at all.
 - `max_turns` is checked inside the per-target loop, so the turn budget can actually stop a round.
 - A `@CODER` route no longer fabricates a CODER log entry or drops the other targets.
@@ -46,7 +59,7 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 
 ### Documentation
 - Architecture, phases, and changelog documentation.
-- mkdocs configuration for the documentation site (the file repeats its theme/nav block six times — to fix).
+- mkdocs configuration for the documentation site (theme/nav deduplicated; `mkdocs build --strict` in CI).
 
 
 ## [0.0.1] - 2026-10-03

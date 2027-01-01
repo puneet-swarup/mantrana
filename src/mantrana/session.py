@@ -6,6 +6,9 @@ One run is one directory:
       session.json       the problem and the run settings
       transcript.jsonl   one JSON object per entry, appended the moment it happens
       transcript.md      the same, human-readable
+      ledger.json        what each role said, section by section (when the
+                         workspace asks for a structured reply)
+      artifacts/         the workspace's rendered artifacts
       final.md           the synthesis, when the run ends
 
 `tail -f transcript.md` is the live view of the debate.
@@ -73,6 +76,22 @@ class SessionWriter:
             fh.write(json.dumps(record, ensure_ascii=False) + "\n")
         with self.md_path.open("a", encoding="utf-8") as fh:
             fh.write(f"\n## {who}\n\n{text}\n")
+
+    def write_ledger(self, ledger: Any) -> Path:
+        """ledger.json: the section-by-section record of what the roles said."""
+        path = self.dir / "ledger.json"
+        path.write_text(json.dumps(ledger.to_dict(), indent=2), encoding="utf-8")
+        return path
+
+    def write_artifact(self, filename: str, content: str) -> Path:
+        """artifacts/<filename>: one rendered artifact of the outcome profile."""
+        name = Path(filename)
+        if not name.parts or name.is_absolute() or ".." in name.parts:
+            raise ValueError(f"artifact filename must stay inside artifacts/: {filename!r}")
+        target = self.dir / "artifacts" / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        return target
 
     def write_final(self, final: str) -> None:
         self.final_path.write_text(f"# Final synthesis\n\n{final}\n", encoding="utf-8")

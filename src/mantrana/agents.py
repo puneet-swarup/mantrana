@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from .clients.base import ModelClient
 from .config import AgentConfig
+from .contract import contract_instruction
 from .log import Log
 
 
@@ -39,9 +40,16 @@ class ChatAgent:
             f"{self.prompt}\n\n"
             f"## Conversation log\n{log.render_trimmed(exclude=('CATALOG',))}\n\n"
             f"## Your turn\n{ask}\n\n"
+            f"{self._contract()}"
             f"Respond in under {self.config.max_words} words. "
             f"Start with your role name, then a colon."
         )
+
+    def _contract(self) -> str:
+        """The section format block, when the role answers in named sections."""
+        if not self.config.contract:
+            return ""
+        return contract_instruction(self.config.contract) + "\n\n"
 
     def thread_prompt(self, log: Log, ask: str) -> tuple[str, int]:
         """A chat thread remembers its own turns: send only what is new.
@@ -62,6 +70,8 @@ class ChatAgent:
             body = "\n".join(f"[{e.who}]: {e.text}" for e in entries)
             parts.append(f"{heading}\n{body}")
         parts.append(f"## Your turn\n{ask}")
+        if self.config.contract:
+            parts.append(contract_instruction(self.config.contract))
         parts.append(
             f"Respond in under {self.config.max_words} words. "
             "Start with your role name, then a colon."

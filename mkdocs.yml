@@ -12,3 +12,4 @@ nav:
   - Contributing: contributing.md
   - ADR 0001 — Engine/transport boundary: adr/0001-boundary.md
   - ADR 0002 — Sessions, chat threads, human in the loop: adr/0002-sessions-and-threads.md
+  - ADR 0003 — Workspaces and artifacts: adr/0003-workspaces-and-artifacts.md
