@@ -13,6 +13,7 @@ ruff check src tests main.py           # lint
 ruff format --check src tests main.py  # formatting
 mypy src main.py                       # types (strict)
 mkdocs build --strict                  # this site (pip install mkdocs-material)
+python scripts/check_links.py          # every Markdown link and #anchor resolves
 ```
 
 CI runs the tests on Python 3.10, 3.11 and 3.12; a pull request is merged only

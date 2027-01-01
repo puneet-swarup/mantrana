@@ -58,6 +58,8 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 - Dead config: `fallback_model`, `loop.pin`, `alarms`.
 
 ### Documentation
+- `scripts/check_links.py`: every relative Markdown link and `#anchor` in the repo
+  must resolve; run in CI as the `links` job.
 - Architecture, phases, and changelog documentation.
 - mkdocs configuration for the documentation site (theme/nav deduplicated; `mkdocs build --strict` in CI).
 
