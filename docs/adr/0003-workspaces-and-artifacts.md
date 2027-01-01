@@ -23,16 +23,19 @@ ledger parsed from a response contract nothing enforced.
    RECOMMENDATION, CONFIDENCE]` in `council.yaml` adds a format block to that
    role's prompt. `contract.parse_sections` reads the reply back into sections
    (markdown-wrapped headers and the plural names included); a name the table
-   does not know is a config error at load, and an unknown header in a reply
-   opens its own section rather than joining the one above it. A role without a
+   does not know is a config error at load, and an unknown header in a reply —
+   an ALL-CAPS `NAME:` line — opens its own section rather than joining the one
+   above it. The ledger reads the known sections only, so a prose line in that
+   shape (`COST: 3 lakh`) starts a section that is ignored rather than one that
+   is misfiled. A role without a
    contract answers free-form, exactly as before, and its text still lands in
    the transcript.
 3. **The ledger is derived, never required** — `Ledger.from_log` collects every
    role's sections from the log. A run with no sections writes an empty ledger.
-4. **Artifacts are rendered from `string.Template`** with `safe_substitute`, so
-   an unknown placeholder leaves `$name` in the output instead of crashing the
-   run. A malformed placeholder or a missing template is caught by the
-   orchestrator and recorded as a SYSTEM line — `final.md` is written first and
+4. **Artifacts are rendered from `string.Template`** with `safe_substitute`,
+   which never raises: an unknown or malformed placeholder is left as written.
+   Rendering fails only on a missing or unreadable template; the orchestrator
+   catches that and records a SYSTEM line — `final.md` is written first and
    never depends on the artifacts. The context is the problem, the final
    synthesis, the date, the participants and one bullet list per ledger section.
 5. **The run writes them itself** — when the workspace names an outcome, the

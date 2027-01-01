@@ -399,3 +399,56 @@ def test_a_workspace_with_a_list_council_yaml_is_a_clean_error(tmp_path: Path) -
     (ws / "council.yaml").write_text("- a\n- b\n", encoding="utf-8")
     with pytest.raises(ValueError, match="bad council.yaml"):
         load_workspace(tmp_path, "listy")
+
+
+def test_a_malformed_placeholder_is_left_as_written(tmp_path: Path) -> None:
+    """safe_substitute never raises: a stray $ or an open ${ stays in the text."""
+    from mantrana.outcomes import ArtifactSpec, OutcomeProfile
+
+    (tmp_path / "t.md").write_text("a $ b ${ c $unknown $risks", encoding="utf-8")
+    profile = OutcomeProfile(
+        id="p", name="P", artifacts=[ArtifactSpec(template="t.md", output="t.md")]
+    )
+    ledger = Ledger.from_log([("ARCHITECT", "RISKS: replay cost")])
+    content = ArtifactRenderer(tmp_path).render(profile, "p", "f", ledger)[0].content
+    assert content == "a $ b ${ c $unknown - ARCHITECT: replay cost"
+
+
+def test_final_md_is_on_disk_before_the_artifacts_are_rendered(tmp_path: Path) -> None:
+    ws = load_workspace(ROOT, "loan_management")
+    writer = SessionWriter(tmp_path, "a problem")
+    seen: list[bool] = []
+
+    class CheckingRenderer:
+        def render(self, outcome, problem, final, ledger):  # noqa: ANN001, ANN202
+            seen.append(writer.final_path.exists())
+            return []
+
+    script = {
+        "moderator": ["<start>\n@ARCHITECT — design\n</start>", "<final>done</final>"],
+        "ARCHITECT": [SECTIONED],
+    }
+    clients = {
+        role: FakeClient(role, script.get(role, [])) for role in ["moderator", *ws.config.agents]
+    }
+    from mantrana.outcomes import OutcomeProfile
+
+    asyncio.run(
+        run_council(
+            "a problem",
+            ws.config,
+            ws.root,
+            clients,
+            writer=writer,
+            outcome=OutcomeProfile(id="p", name="P"),
+            renderer=CheckingRenderer(),  # type: ignore[arg-type]
+        )
+    )
+    assert seen == [True]
+
+
+def test_a_malformed_default_council_yaml_is_a_clean_error(tmp_path: Path) -> None:
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "council.yaml").write_text("agents: [unclosed", encoding="utf-8")
+    with pytest.raises(ValueError, match="bad council.yaml"):
+        load_workspace(tmp_path, None)

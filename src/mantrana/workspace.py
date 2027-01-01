@@ -64,7 +64,10 @@ def load_workspace(repo_root: Path, name: str | None = None) -> Workspace:
     if name in (None, "", "default"):
         label = "default"
         root = repo_root
-        config = CouncilConfig.load(repo_root)
+        try:
+            config = CouncilConfig.load(repo_root)
+        except (yaml.YAMLError, TypeError) as exc:
+            raise ValueError(f"bad council.yaml in {repo_root / 'config'}: {exc}") from exc
         outcomes_dir = repo_root / "config" / "outcomes"
         templates_dir = repo_root / "config" / "templates" / "artifacts"
     else:

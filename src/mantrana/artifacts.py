@@ -3,10 +3,10 @@
 Templates are `string.Template` text. `$problem`, `$final`, `$date`,
 `$participants` and one placeholder per ledger section (`$recommendations`,
 `$risks`, `$critiques`, `$positions`, `$improvements`, `$confidence`,
-`$boundary_checks`) are filled in; an unknown placeholder is left alone
-(`safe_substitute`). A *malformed* placeholder (a lone `$`, an unterminated
-`${`) still raises ValueError from `safe_substitute`; the orchestrator records
-that as a SYSTEM line and keeps `final.md`.
+`$boundary_checks`) are filled in. `safe_substitute` never raises: an unknown
+or malformed placeholder (a lone `$`, an unterminated `${`) is left exactly as
+written. Rendering fails only on a missing or unreadable template file — and
+the orchestrator records that as a SYSTEM line and keeps `final.md`.
 """
 
 from dataclasses import dataclass
