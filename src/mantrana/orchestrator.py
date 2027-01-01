@@ -6,9 +6,12 @@ from contextlib import suppress
 from pathlib import Path
 
 from .agents import ChatAgent, ToolAgent
+from .artifacts import ArtifactRenderer
 from .clients.base import ModelClient
 from .config import CouncilConfig
+from .contract import Ledger
 from .log import Log
+from .outcomes import OutcomeProfile
 from .router import Router
 from .session import SessionWriter
 
@@ -85,6 +88,8 @@ async def run_council(
     clients: dict[str, ModelClient],
     writer: SessionWriter | None = None,
     human_input: Callable[[int], str | None] | None = None,
+    outcome: OutcomeProfile | None = None,
+    renderer: ArtifactRenderer | None = None,
 ) -> tuple[str, Log]:
     router = Router(config)
     agents = build_agents(config, root, clients)
@@ -200,6 +205,11 @@ async def run_council(
         # The synthesis is already in hand: write it before anything can hang
         # or die in the client shutdown below.
         if writer is not None and final is not None:
+            ledger = Ledger.from_log([(e.who, e.text) for e in log.entries])
+            writer.write_ledger(ledger)
+            if outcome is not None and renderer is not None:
+                for artifact in renderer.render(outcome, problem, final, ledger):
+                    writer.write_artifact(artifact.filename, artifact.content)
             writer.write_final(final)
         # A chat client holds a browser process open for the session: close it.
         for client in clients.values():

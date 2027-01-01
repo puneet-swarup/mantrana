@@ -30,6 +30,8 @@ class AgentConfig(BaseModel):
     max_words: int = 150
     type: str = "chat_agent"
     tools: list[str] = []
+    # optional structured reply: the section names the role must use
+    contract: list[str] = []
 
 
 class LoopConfig(BaseModel):
@@ -42,10 +44,18 @@ class CouncilConfig(BaseModel):
     moderator: ModeratorConfig
     agents: dict[str, AgentConfig]
     loop: LoopConfig
+    # the outcome profile the workspace renders when the run ends
+    outcome: str | None = None
 
     @classmethod
     def load(cls, root: Path) -> "CouncilConfig":
-        data = yaml.safe_load((root / "config" / "council.yaml").read_text())
+        """The repo's default config: <root>/config/council.yaml."""
+        return cls.load_from(root / "config")
+
+    @classmethod
+    def load_from(cls, directory: Path) -> "CouncilConfig":
+        """A council.yaml that sits directly in `directory` (a workspace root)."""
+        data = yaml.safe_load((directory / "council.yaml").read_text(encoding="utf-8"))
         return cls(**data)
 
     def read_prompt(self, root: Path, path: str) -> str:

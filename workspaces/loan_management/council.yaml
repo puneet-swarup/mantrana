@@ -1,0 +1,42 @@
+# Workspace profile: loan management for an Indian financial-services client.
+# Paths are relative to this directory; the moderator protocol and the role
+# catalog are the shared ones in the repo's prompts/.
+moderator:
+  role: moderator
+  prompt: ../../prompts/moderator.md
+  catalog: ../../prompts/role_catalog.md
+  model: deepseek
+  invariants:
+    always_include: [CRITIC]
+    per_domain:
+      - match: [loan, payment, kyc, bank]
+        must_include: [COMPLIANCE]
+
+outcome: proposal
+
+agents:
+  SME:
+    prompt: roles/sme.md
+    model: deepseek
+    max_words: 150
+    contract: [POSITION, RISKS, RECOMMENDATION, CONFIDENCE]
+  ARCHITECT:
+    prompt: roles/architect.md
+    model: deepseek
+    max_words: 150
+    contract: [POSITION, RISKS, RECOMMENDATION, CONFIDENCE]
+  CRITIC:
+    prompt: roles/critic.md
+    model: deepseek
+    max_words: 150
+    contract: [CRITIQUE, RISKS, RECOMMENDATION, CONFIDENCE]
+  COMPLIANCE:
+    prompt: roles/compliance.md
+    model: deepseek
+    max_words: 150
+    contract: [POSITION, RISKS, RECOMMENDATION, CONFIDENCE]
+
+loop:
+  max_rounds: 3
+  max_turns: 30
+  log_trim_after: 15

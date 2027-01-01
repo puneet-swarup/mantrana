@@ -4,6 +4,20 @@ All notable changes to Mantrana are documented here. Format follows Keep a Chang
 
 ## [Unreleased]
 
+### Added
+- **Workspaces**: `workspaces/<name>/` holds a workspace's own `council.yaml`,
+  role mandates, outcome profile and artifact templates; `--workspace <name>`
+  selects it (`config/` + `prompts/` remain the `default` workspace). One
+  example ships: `workspaces/loan_management/`.
+- **Response contract**: `contract: [POSITION, RISKS, RECOMMENDATION,
+  CONFIDENCE]` on a role asks for a sectioned reply; `contract.parse_sections`
+  reads it back and `Ledger.from_log` collects the council's positions,
+  critiques, risks, recommendations and confidence.
+- **Artifacts**: an outcome profile (`outcomes/<id>.json`) names the templates;
+  the run renders them with `string.Template` and writes `ledger.json` and
+  `artifacts/<output>` into the session directory.
+- ADR 0003: workspace profiles, the response contract and artifacts.
+
 ### Fixed
 - The forge clients start their child in its own process group and kill the
   group: a timeout or an oversized reply no longer leaves a Chromium behind.

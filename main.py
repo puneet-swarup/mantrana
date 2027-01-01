@@ -6,9 +6,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 from mantrana.clients import FakeClient, build_clients, load_model_registry
-from mantrana.config import CouncilConfig
 from mantrana.orchestrator import run_council
 from mantrana.session import SessionWriter
+from mantrana.workspace import load_workspace
 
 FAKE_SCRIPT: dict[str, list[str]] = {
     "moderator": [
@@ -20,27 +20,41 @@ FAKE_SCRIPT: dict[str, list[str]] = {
         "measure replay latency, then decide whether to keep it.</final>",
     ],
     "ARCHITECT": [
-        "ARCHITECT: Separate domain into three aggregates: Loan, Schedule, "
-        "Transaction. Use event sourcing for audit trail. Sacrifice: query "
-        "complexity. Gain: replayability and audit compliance."
+        "ARCHITECT: POSITION: Separate domain into three aggregates: Loan, Schedule, "
+        "Transaction. Event sourcing for the audit trail.\n"
+        "RISKS: replay cost grows with the audit trail.\n"
+        "RECOMMENDATION: prototype the event log and measure replay latency.\n"
+        "CONFIDENCE: medium"
     ],
     "CRITIC": [
-        "CRITIC: Event sourcing adds replay cost. For a small system this is "
-        "over-engineering. What is the actual audit requirement? If it's just "
-        "'who changed what', an append-only audit table is simpler.",
-        "CRITIC: Replay cost is the only open question; everything else is settled.",
+        "CRITIC: CRITIQUE: Event sourcing adds replay cost. For a small system this "
+        "is over-engineering. What is the actual audit requirement? If it is just "
+        "'who changed what', an append-only audit table is simpler.\n"
+        "RISKS: a rewrite nobody needs.\n"
+        "RECOMMENDATION: an append-only audit table unless replay is proven necessary.\n"
+        "CONFIDENCE: high",
+        "CRITIC: CRITIQUE: Replay cost is the only open question; everything else is "
+        "settled.\nRECOMMENDATION: keep the prototype decision.\nCONFIDENCE: medium",
     ],
     "SME": [
-        "SME: Invariants — each transaction is atomic; balance never goes "
-        "negative mid-transaction; interest accrues per-day, not per-month. "
-        "Don't conflate principal with outstanding.",
-        "SME: Day-count basis and rounding still need a written rule.",
+        "SME: POSITION: invariants — each transaction is atomic; balance never goes "
+        "negative mid-transaction; interest accrues per-day, not per-month. Do not "
+        "conflate principal with outstanding.\n"
+        "RISKS: day-count basis and rounding have no written rule yet.\n"
+        "RECOMMENDATION: write the day-count and rounding rule before any code.\n"
+        "CONFIDENCE: high",
+        "SME: POSITION: day-count basis and rounding still need a written rule.\n"
+        "CONFIDENCE: high",
     ],
     "COMPLIANCE": [
-        "COMPLIANCE: RBI requires monthly snapshots for restructured loans. "
-        "You need a reporting table separate from the operational model. "
-        "Retention: 8 years minimum.",
-        "COMPLIANCE: Nothing further — retention and reporting tables stand.",
+        "COMPLIANCE: POSITION: RBI requires monthly snapshots for restructured loans. "
+        "A reporting table separate from the operational model. Retention: 8 years "
+        "minimum.\n"
+        "RISKS: an audit trail that cannot be exported to the regulator.\n"
+        "RECOMMENDATION: keep the reporting tables separate and immutable.\n"
+        "CONFIDENCE: high",
+        "COMPLIANCE: POSITION: nothing further — retention and reporting tables "
+        "stand.\nCONFIDENCE: high",
     ],
 }
 
@@ -61,6 +75,11 @@ def parse_args() -> argparse.Namespace:
         "--sessions-dir",
         default="sessions",
         help="where the transcript of this run is written (default: ./sessions)",
+    )
+    parser.add_argument(
+        "--workspace",
+        default=None,
+        help="a workspace profile under workspaces/ (default: the repo config)",
     )
     parser.add_argument(
         "--interactive",
@@ -92,12 +111,23 @@ def make_human_input(transcript: Path) -> Callable[[int], str | None]:
 
 async def main() -> None:
     args = parse_args()
-    root = Path(__file__).parent
-    config = CouncilConfig.load(root)
+    repo_root = Path(__file__).parent
+    try:
+        workspace = load_workspace(repo_root, args.workspace)
+    except (FileNotFoundError, ValueError) as exc:
+        raise SystemExit(f"council run failed: {exc}") from exc
+    config = workspace.config
+    root = workspace.root
 
     models = {"moderator": config.moderator.model}
     models.update({role: acfg.model for role, acfg in config.agents.items()})
-    settings = {"models": models, "live": args.live, "interactive": args.interactive}
+    settings = {
+        "models": models,
+        "live": args.live,
+        "interactive": args.interactive,
+        "workspace": workspace.name,
+        "outcome": workspace.outcome.id if workspace.outcome else None,
+    }
 
     try:
         writer = SessionWriter(Path(args.sessions_dir), args.problem, settings=settings)
@@ -111,19 +141,28 @@ async def main() -> None:
 
     try:
         if args.live:
-            clients = build_clients(config, load_model_registry(root), root)
+            clients = build_clients(config, load_model_registry(repo_root), root)
         else:
             clients = {
                 role: FakeClient(role, FAKE_SCRIPT.get(role, []))
                 for role in ["moderator", *config.agents.keys()]
             }
         final, log = await run_council(
-            args.problem, config, root, clients, writer=writer, human_input=human
+            args.problem,
+            config,
+            root,
+            clients,
+            writer=writer,
+            human_input=human,
+            outcome=workspace.outcome,
+            renderer=workspace.renderer,
         )
     except (FileNotFoundError, KeyError, RuntimeError, TimeoutError, ValueError) as exc:
         raise SystemExit(f"council run failed: {exc} (transcript: {writer.md_path})") from exc
 
     print(f"Final:      {writer.final_path}")
+    if workspace.outcome is not None:
+        print(f"Artifacts:  {writer.dir / 'artifacts'}")
 
     print("=" * 70)
     print("COUNCIL LOG")
